@@ -11,7 +11,7 @@ from nanovllm.layers.sampler import Sampler
 from nanovllm.utils.context import set_context, get_context, reset_context
 from nanovllm.utils.loader import load_model
 
-
+# 负责执行本轮模型计算。
 class ModelRunner:
 
     def __init__(self, config: Config, rank: int, event: Event | list[Event]):
@@ -104,28 +104,39 @@ class ModelRunner:
         config = self.config
         hf_config = config.hf_config
         free, total = torch.cuda.mem_get_info()
-        used = total - free
+        used = total - free #当前GPU已占显存
         peak = torch.cuda.memory_stats()["allocated_bytes.all.peak"]
         current = torch.cuda.memory_stats()["allocated_bytes.all.current"]
         num_kv_heads = hf_config.num_key_value_heads // self.world_size
         head_dim = getattr(hf_config, "head_dim", hf_config.hidden_size // hf_config.num_attention_heads)
+        
+        # 一个kvBlock占用字节数 = (KV两份)*模型总层数*block容纳的token数量*单张卡分到的KV Head数量*每个head向量字节数
         block_bytes = 2 * hf_config.num_hidden_layers * self.block_size * num_kv_heads * head_dim * hf_config.dtype.itemsize
-        config.num_kvcache_blocks = int(total * config.gpu_memory_utilization - used - peak + current) // block_bytes
+        
+        # 算剩余显存最多能开多少块
+        config.num_kvcache_blocks = int(total * config.gpu_memory_utilization - used - (peak - current)) // block_bytes
+
         assert config.num_kvcache_blocks > 0
         self.kv_cache = torch.empty(2, hf_config.num_hidden_layers, config.num_kvcache_blocks, self.block_size, num_kv_heads, head_dim)
         layer_id = 0
+
         for module in self.model.modules():
             if hasattr(module, "k_cache") and hasattr(module, "v_cache"):
-                module.k_cache = self.kv_cache[0, layer_id]
-                module.v_cache = self.kv_cache[1, layer_id]
+                # 所以不同token的K或者V缓存之间两个槽位相差D = num_kv_heads * head_dim
+                module.k_cache = self.kv_cache[0, layer_id] # 只存 K，形状 [num_blocks, block_size, num_kv_heads, head_dim]
+                module.v_cache = self.kv_cache[1, layer_id] # 只存 V，形状 [num_blocks, block_size, num_kv_heads, head_dim]
                 layer_id += 1
 
+
+    # 把每个请求各自的 block_table padding成一张 GPU 上的二维表，供 Attention 查找 KV Cache。
     def prepare_block_tables(self, seqs: list[Sequence]):
         max_len = max(len(seq.block_table) for seq in seqs)
+        # block_tables是一个列表，里面存放每个请求补齐后的block_table物理编号
         block_tables = [seq.block_table + [-1] * (max_len - len(seq.block_table)) for seq in seqs]
         block_tables = torch.tensor(block_tables, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
         return block_tables
 
+    # 为本轮 Prefill 准备模型输入。
     def prepare_prefill(self, seqs: list[Sequence]):
         input_ids = []
         positions = []
@@ -148,6 +159,8 @@ class ModelRunner:
             max_seqlen_k = max(seqlen_k, max_seqlen_k)
             if not seq.block_table:    # warmup
                 continue
+
+            # 逻辑块计算的就是请求token需要的block的数量，会从0开始计算，如果是chunkedprefill那么续接上一段
             start_block = start // self.block_size
             end_block = (end + self.block_size - 1) // self.block_size
             for i in range(start_block, end_block):
@@ -159,8 +172,11 @@ class ModelRunner:
                 else:
                     slot_end = seq.block_table[i] * self.block_size + end - i * self.block_size
                 slot_mapping.extend(range(slot_start, slot_end))
+
+        # 
         if cu_seqlens_k[-1] > cu_seqlens_q[-1]:    # prefix cache
             block_tables = self.prepare_block_tables(seqs)
+
         input_ids = torch.tensor(input_ids, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
         positions = torch.tensor(positions, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
         cu_seqlens_q = torch.tensor(cu_seqlens_q, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
@@ -172,18 +188,23 @@ class ModelRunner:
     def prepare_decode(self, seqs: list[Sequence]):
         input_ids = []
         positions = []
-        slot_mapping = []
-        context_lens = []
+        slot_mapping = [] # 指定当前 Token 的 KV 写入位置
+        context_lens = [] # 指定当前请求的上下文长度
+        # 遍历每个请求，每个请求计算自己的上面四个变量。
         for seq in seqs:
             input_ids.append(seq.last_token)
             positions.append(len(seq) - 1)
             context_lens.append(len(seq))
             slot_mapping.append(seq.block_table[-1] * self.block_size + seq.last_block_num_tokens  - 1)
+
         input_ids = torch.tensor(input_ids, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
         positions = torch.tensor(positions, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
         slot_mapping = torch.tensor(slot_mapping, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
         context_lens = torch.tensor(context_lens, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
+
+        # 指定一个请求的历史 KV 分布在哪些物理Block
         block_tables = self.prepare_block_tables(seqs)
+
         set_context(False, slot_mapping=slot_mapping, context_lens=context_lens, block_tables=block_tables)
         return input_ids, positions
 

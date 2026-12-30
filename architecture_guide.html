@@ -1,0 +1,1959 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nano-vLLM 源码交互式架构导览</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --bg-elev: #161b22;
+      --bg-card: #1c222b;
+      --bg-hover: #232b36;
+      --bg-code: #0b0f14;
+      --border: #2e3744;
+      --border-strong: #435064;
+      --text: #e6edf3;
+      --text-muted: #9aa7b8;
+      --text-dim: #6e7c8e;
+      --accent: #58a6ff;
+      --accent-soft: rgba(88, 166, 255, 0.14);
+      --green: #3fb950;
+      --green-soft: rgba(63, 185, 80, 0.14);
+      --purple: #bc8cff;
+      --purple-soft: rgba(188, 140, 255, 0.14);
+      --amber: #e3b341;
+      --amber-soft: rgba(227, 179, 65, 0.15);
+      --rose: #f778ba;
+      --rose-soft: rgba(247, 120, 186, 0.14);
+      --red: #f85149;
+      --red-soft: rgba(248, 81, 73, 0.14);
+      --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", "SFMono-Regular", Consolas, Menlo, monospace;
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fa;
+      --bg-elev: #ffffff;
+      --bg-card: #ffffff;
+      --bg-hover: #f0f4f8;
+      --bg-code: #f3f6fa;
+      --border: #d8dee6;
+      --border-strong: #b4c0cf;
+      --text: #1f2328;
+      --text-muted: #57606a;
+      --text-dim: #7b8794;
+      --accent: #0969da;
+      --accent-soft: rgba(9, 105, 218, 0.10);
+      --green: #1a7f37;
+      --green-soft: rgba(26, 127, 55, 0.10);
+      --purple: #8250df;
+      --purple-soft: rgba(130, 80, 223, 0.10);
+      --amber: #9a6700;
+      --amber-soft: rgba(154, 103, 0, 0.11);
+      --rose: #bf3989;
+      --rose-soft: rgba(191, 57, 137, 0.10);
+      --red: #cf222e;
+      --red-soft: rgba(207, 34, 46, 0.10);
+      --shadow: 0 6px 24px rgba(31, 35, 40, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    /* Top Nav */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(12px);
+      background: color-mix(in srgb, var(--bg-elev) 86%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--purple));
+      box-shadow: 0 0 10px var(--accent);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 8px;
+      transition: all 0.15s;
+    }
+    .nav-links a:hover {
+      color: var(--text);
+      background: var(--bg-hover);
+    }
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+    .theme-btn:hover { border-color: var(--accent); }
+
+    /* Container */
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 24px 72px;
+    }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--bg-elev)), color-mix(in srgb, var(--purple) 10%, var(--bg-elev)));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 30px;
+      margin-bottom: 32px;
+      box-shadow: var(--shadow);
+    }
+    .hero-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .hero h1 {
+      font-size: 26px;
+      line-height: 1.25;
+      margin-bottom: 8px;
+      letter-spacing: -0.02em;
+    }
+    .hero-sub {
+      color: var(--text-muted);
+      font-size: 14.5px;
+      max-width: 720px;
+    }
+    .stats {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .stat-pill {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      text-align: center;
+      min-width: 92px;
+    }
+    .stat-num {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--accent);
+    }
+    .stat-label {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    /* Philosophy strip */
+    .philosophy-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-top: 22px;
+    }
+    .phil-item {
+      background: color-mix(in srgb, var(--bg-card) 85%, transparent);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      font-size: 13px;
+    }
+    .phil-item strong {
+      display: block;
+      font-size: 13.5px;
+      margin-bottom: 4px;
+      color: var(--text);
+    }
+    .phil-item span { color: var(--text-muted); }
+
+    /* Section Headers */
+    section {
+      margin-bottom: 44px;
+      scroll-margin-top: 76px;
+    }
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .section-tag {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .section-head h2 {
+      font-size: 21px;
+      letter-spacing: -0.015em;
+    }
+    .section-desc {
+      font-size: 13.5px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    /* Panel */
+    .panel {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Toolbar / Buttons */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .btn-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      background: var(--bg-card);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 13px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+    .btn:hover { color: var(--text); border-color: var(--border-strong); background: var(--bg-hover); }
+    .btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .search-input {
+      background: var(--bg-card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 13px;
+      min-width: 230px;
+      font-family: inherit;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); }
+
+    /* Interactive SVG Diagrams */
+    .svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .svg-wrap svg {
+      display: block;
+      margin: 0 auto;
+      max-width: 100%;
+      height: auto;
+    }
+    .svg-node {
+      cursor: pointer;
+      transition: opacity 0.2s, filter 0.2s;
+    }
+    .svg-node rect {
+      transition: stroke 0.2s, stroke-width 0.2s, fill 0.2s;
+    }
+    .svg-node:hover rect {
+      stroke-width: 2.2;
+      filter: brightness(1.08);
+    }
+    .svg-node.selected rect {
+      stroke: var(--accent) !important;
+      stroke-width: 2.6 !important;
+    }
+    .svg-dimmed { opacity: 0.25; }
+    .svg-edge { transition: opacity 0.2s, stroke-width 0.2s; }
+    .svg-edge.highlight { stroke-width: 2.8 !important; opacity: 1 !important; }
+
+    .diagram-inspector {
+      margin-top: 14px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13.5px;
+    }
+    .inspector-title { font-weight: 700; margin-bottom: 2px; }
+    .inspector-text { color: var(--text-muted); }
+
+    /* Module Tree Cards */
+    .layer-group {
+      margin-bottom: 22px;
+    }
+    .layer-group:last-child { margin-bottom: 0; }
+    .layer-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px dashed var(--border);
+    }
+    .layer-badge {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+    }
+    .badge-entry { background: var(--accent-soft); color: var(--accent); }
+    .badge-engine { background: var(--green-soft); color: var(--green); }
+    .badge-runner { background: var(--amber-soft); color: var(--amber); }
+    .badge-model { background: var(--purple-soft); color: var(--purple); }
+    .layer-title { font-size: 15px; font-weight: 700; }
+    .layer-note { font-size: 12.5px; color: var(--text-muted); }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 12px;
+    }
+    .mod-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      transition: border-color 0.18s, transform 0.15s;
+    }
+    .mod-card:hover { border-color: var(--border-strong); }
+    .mod-card.open { border-color: var(--accent); grid-column: 1 / -1; }
+    .mod-card.flash {
+      animation: pulseCard 1.1s ease;
+    }
+    @keyframes pulseCard {
+      0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
+      70% { box-shadow: 0 0 0 10px transparent; }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+    .mod-summary {
+      padding: 14px 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      user-select: none;
+    }
+    .mod-summary:hover { background: var(--bg-hover); }
+    .mod-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 5px;
+    }
+    .mod-name {
+      font-weight: 700;
+      font-size: 14.5px;
+    }
+    .file-pill {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .mod-oneliner {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .chevron {
+      color: var(--text-dim);
+      font-size: 12px;
+      transition: transform 0.2s;
+      margin-top: 3px;
+      flex-shrink: 0;
+    }
+    .mod-card.open .chevron { transform: rotate(90deg); color: var(--accent); }
+
+    .mod-detail {
+      display: none;
+      padding: 0 16px 16px;
+      border-top: 1px solid var(--border);
+      background: color-mix(in srgb, var(--bg-code) 45%, var(--bg-card));
+    }
+    .mod-card.open .mod-detail { display: block; }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .detail-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 13px;
+    }
+    .detail-box h4 {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .detail-box ul {
+      list-style: none;
+      font-size: 12.8px;
+    }
+    .detail-box li {
+      padding: 3px 0;
+      color: var(--text-muted);
+      border-bottom: 1px dotted color-mix(in srgb, var(--border) 60%, transparent);
+    }
+    .detail-box li:last-child { border-bottom: none; }
+    .detail-box code, .inline-code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--bg-code);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--text);
+      border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+    }
+    .mod-footer {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    /* Tabs & Stepper for Section 3 */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+    .stepper-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+    .step-dots {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .step-dot {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .step-dot.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .step-card {
+      margin-top: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .step-card h3 {
+      font-size: 15px;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .step-card p {
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+    .code-loc {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--green);
+      background: var(--green-soft);
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+
+    /* Roadmap & Questions */
+    .roadmap-list {
+      display: grid;
+      gap: 10px;
+    }
+    .road-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 15px;
+      transition: border-color 0.15s;
+    }
+    .road-step.done {
+      border-color: color-mix(in srgb, var(--green) 55%, var(--border));
+      background: color-mix(in srgb, var(--green-soft) 40%, var(--bg-card));
+    }
+    .road-check {
+      margin-top: 3px;
+      width: 18px;
+      height: 18px;
+      accent-color: var(--green);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .road-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 2px 8px;
+      border-radius: 6px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .road-body h4 { font-size: 14.5px; margin-bottom: 3px; }
+    .road-body p { font-size: 13px; color: var(--text-muted); }
+
+    .questions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+    }
+    .q-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .q-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--purple);
+      background: var(--purple-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+      align-self: flex-start;
+    }
+    .q-text { font-size: 13.5px; color: var(--text); }
+    .copy-btn {
+      align-self: flex-end;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      background: var(--bg-hover);
+      color: var(--text);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .copy-btn.copied { background: var(--green-soft); border-color: var(--green); color: var(--green); }
+
+    .progress-bar-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+    .progress-track {
+      width: 140px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width 0.25s ease;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 12.5px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Nano-vLLM 源码交互式导览</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#macro">1. 宏观主干</a>
+        <a href="#modules">2. 模块职责树</a>
+        <a href="#mechanisms">3. 调度与显存图解</a>
+        <a href="#roadmap">4. 阅读路线与追问</a>
+      </nav>
+      <button class="theme-btn" id="themeToggle" type="button" title="切换暗色/亮色模式">
+        <span id="themeIcon">☀️</span><span id="themeLabel">切换亮色</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero + Core Philosophy -->
+    <div class="hero">
+      <div class="hero-top">
+        <div>
+          <h1>Nano-vLLM 架构与执行链路全景</h1>
+          <p class="hero-sub">
+            基于当前仓库真实源码梳理（纯单文件离线可运行）。按照<strong>“先主循环 → 再模块职责 → 再状态机 → 最后按路线读源码”</strong>自顶向下逐层下钻。
+          </p>
+        </div>
+        <div class="stats">
+          <div class="stat-pill"><div class="stat-num">~1,610</div><div class="stat-label">Python 行数</div></div>
+          <div class="stat-pill"><div class="stat-num">21</div><div class="stat-label">源码文件</div></div>
+          <div class="stat-pill"><div class="stat-num">4</div><div class="stat-label">核心分层</div></div>
+        </div>
+      </div>
+
+      <div class="philosophy-grid">
+        <div class="phil-item">
+          <strong>1. 控制与计算彻底解耦</strong>
+          <span>CPU 侧 Scheduler/BlockManager 只管逻辑队列和块编号；GPU 侧 ModelRunner 才持有真实显存，通过全局 <code>Context</code> 轻量衔接。</span>
+        </div>
+        <div class="phil-item">
+          <strong>2. Prefill 优先、两阶段分离</strong>
+          <span>每轮 <code>step()</code> 要么纯 Prefill、要么纯 Decode（不混批），极大简化元数据，也让 Decode 能直接套用 CUDA Graph。</span>
+        </div>
+        <div class="phil-item">
+          <strong>3. 扁平化无 Padding + 分页显存</strong>
+          <span>变长序列拍扁成一维 token 流消除无效算力；KV Cache 按 256-token 物理块分页分配并链式哈希实现 Prefix Caching。</span>
+        </div>
+        <div class="phil-item">
+          <strong>4. 合并矩阵 + 融合算子</strong>
+          <span>QKV、Gate/Up 合并成单次矩阵乘；Add+RMSNorm、SiLU+Mul、采样全部用 <code>@torch.compile</code> 融合减少显存往返。</span>
+        </div>
+        <div class="phil-item">
+          <strong>5. 聚焦最核心的推理机制</strong>
+          <span>专注离线批量推理与 Qwen3 架构，剥离 HTTP Server、量化与复杂采样，把现代推理引擎主骨架暴露得一清二楚。</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 1: Macro Architecture & Main Loop -->
+    <section id="macro">
+      <div class="section-head">
+        <div>
+          <div class="section-tag">LEVEL 1 · MACRO VIEW</div>
+          <h2>全局架构与主干数据流（Main Loop）</h2>
+          <p class="section-desc">点击图中任意节点可查看定位并一键跳转展开对应模块；也可切换高亮 <strong>Prefill 轨道</strong> 或 <strong>Decode 轨道</strong>。</p>
+        </div>
+        <div class="btn-group">
+          <button class="btn active" data-flow="all" type="button">全景主循环</button>
+          <button class="btn" data-flow="prefill" type="button">高亮 Prefill 轨道</button>
+          <button class="btn" data-flow="decode" type="button">高亮 Decode 轨道</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="svg-wrap">
+          <svg id="macroSvg" viewBox="0 0 1080 420" width="1080" height="420" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--text-muted)" />
+              </marker>
+              <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+              </marker>
+              <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--green)" />
+              </marker>
+              <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--amber)" />
+              </marker>
+            </defs>
+
+            <!-- Background Swimlanes -->
+            <rect x="14" y="14" width="188" height="392" rx="12" fill="color-mix(in srgb, var(--accent) 5%, transparent)" stroke="var(--border)" stroke-dasharray="5 5"/>
+            <text x="28" y="36" fill="var(--accent)" font-size="11.5" font-weight="700" font-family="var(--font-mono)">入口 / 控制层</text>
+
+            <rect x="218" y="14" width="330" height="392" rx="12" fill="color-mix(in srgb, var(--green) 5%, transparent)" stroke="var(--border)" stroke-dasharray="5 5"/>
+            <text x="232" y="36" fill="var(--green)" font-size="11.5" font-weight="700" font-family="var(--font-mono)">CPU 调度与块管理（Main Loop）</text>
+
+            <rect x="564" y="14" width="502" height="392" rx="12" fill="color-mix(in srgb, var(--purple) 5%, transparent)" stroke="var(--border)" stroke-dasharray="5 5"/>
+            <text x="578" y="36" fill="var(--purple)" font-size="11.5" font-weight="700" font-family="var(--font-mono)">GPU 执行与模型算子（ModelRunner + Qwen3）</text>
+
+            <!-- Edges -->
+            <!-- Entry -> AddRequest -->
+            <path class="svg-edge" data-track="all" d="M 184 96 L 236 96" stroke="var(--text-muted)" stroke-width="1.8" fill="none" marker-end="url(#arrow)"/>
+            <!-- AddRequest -> Scheduler -->
+            <path class="svg-edge" data-track="all" d="M 382 126 L 382 158" stroke="var(--green)" stroke-width="1.8" fill="none" marker-end="url(#arrow-green)"/>
+            <!-- Scheduler <-> BlockManager -->
+            <path class="svg-edge" data-track="all" d="M 382 238 L 382 288" stroke="var(--green)" stroke-width="1.8" fill="none" marker-end="url(#arrow-green)" marker-start="url(#arrow-green)"/>
+            <!-- Scheduler -> Prepare Prefill -->
+            <path class="svg-edge" data-track="prefill" d="M 528 182 L 584 114" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#arrow-blue)"/>
+            <text x="536" y="132" fill="var(--accent)" font-size="10.5" font-family="var(--font-mono)">is_prefill=True</text>
+            <!-- Scheduler -> Prepare Decode -->
+            <path class="svg-edge" data-track="decode" d="M 528 214 L 584 226" stroke="var(--amber)" stroke-width="2" fill="none" marker-end="url(#arrow-amber)"/>
+            <text x="524" y="242" fill="var(--amber)" font-size="10.5" font-family="var(--font-mono)">is_prefill=False</text>
+            <!-- Prepare Prefill -> Model -->
+            <path class="svg-edge" data-track="prefill" d="M 760 112 L 826 146" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#arrow-blue)"/>
+            <!-- Prepare Decode -> Model -->
+            <path class="svg-edge" data-track="decode" d="M 760 226 L 826 184" stroke="var(--amber)" stroke-width="2" fill="none" marker-end="url(#arrow-amber)"/>
+            <!-- Model -> Sampler -->
+            <path class="svg-edge" data-track="all" d="M 936 226 L 936 286" stroke="var(--text-muted)" stroke-width="1.8" fill="none" marker-end="url(#arrow)"/>
+            <!-- Sampler -> Postprocess -->
+            <path class="svg-edge" data-track="all" d="M 826 332 L 760 332" stroke="var(--text-muted)" stroke-width="1.8" fill="none" marker-end="url(#arrow)"/>
+            <!-- Postprocess -> Loop back to Scheduler -->
+            <path class="svg-edge" data-track="all" d="M 584 332 L 548 332 L 548 202 L 530 202" stroke="var(--green)" stroke-width="1.8" stroke-dasharray="5 3" fill="none" marker-end="url(#arrow-green)"/>
+            <text x="554" y="294" fill="var(--green)" font-size="10.5" font-family="var(--font-mono)">下一 step</text>
+            <!-- Finished -> Decode Output -->
+            <path class="svg-edge" data-track="all" d="M 238 332 L 186 332" stroke="var(--accent)" stroke-width="1.8" fill="none" marker-end="url(#arrow-blue)"/>
+            <text x="190" y="322" fill="var(--accent)" font-size="10" font-family="var(--font-mono)">FINISHED</text>
+
+            <!-- Nodes -->
+            <!-- 1. Entry -->
+            <g class="svg-node" data-id="entry" data-track="all">
+              <rect x="28" y="62" width="156" height="68" rx="10" fill="var(--bg-card)" stroke="var(--accent)" stroke-width="1.6"/>
+              <text x="106" y="88" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">LLM.generate()</text>
+              <text x="106" y="108" text-anchor="middle" fill="var(--text-muted)" font-size="11">接收 prompts + 采样参数</text>
+            </g>
+
+            <!-- 2. Output -->
+            <g class="svg-node" data-id="output" data-track="all">
+              <rect x="28" y="298" width="156" height="68" rx="10" fill="var(--bg-card)" stroke="var(--accent)" stroke-width="1.6"/>
+              <text x="106" y="324" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">排序 &amp; Decode 文本</text>
+              <text x="106" y="344" text-anchor="middle" fill="var(--text-muted)" font-size="11">按 seq_id 返回结果列表</text>
+            </g>
+
+            <!-- 3. add_request -->
+            <g class="svg-node" data-id="sequence" data-track="all">
+              <rect x="238" y="64" width="288" height="62" rx="10" fill="var(--bg-card)" stroke="var(--green)" stroke-width="1.5"/>
+              <text x="382" y="88" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">add_request() → Sequence</text>
+              <text x="382" y="108" text-anchor="middle" fill="var(--text-muted)" font-size="11">Tokenizer 编码 → 封装状态机 → 加入 waiting 队列</text>
+            </g>
+
+            <!-- 4. Scheduler -->
+            <g class="svg-node" data-id="scheduler" data-track="all">
+              <rect x="238" y="160" width="288" height="78" rx="10" fill="var(--bg-card)" stroke="var(--green)" stroke-width="1.8"/>
+              <text x="382" y="185" text-anchor="middle" fill="var(--text)" font-size="13.5" font-weight="700">Scheduler.schedule()</text>
+              <text x="382" y="205" text-anchor="middle" fill="var(--text-muted)" font-size="11">优先排 waiting (Prefill / 队头分块)</text>
+              <text x="382" y="222" text-anchor="middle" fill="var(--text-muted)" font-size="11">否则排 running (Decode / 不够则 Preempt)</text>
+            </g>
+
+            <!-- 5. BlockManager -->
+            <g class="svg-node" data-id="block_manager" data-track="all">
+              <rect x="238" y="292" width="288" height="78" rx="10" fill="var(--bg-card)" stroke="var(--green)" stroke-width="1.5"/>
+              <text x="382" y="317" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">BlockManager (KV 物理块池)</text>
+              <text x="382" y="337" text-anchor="middle" fill="var(--text-muted)" font-size="11">256-token 块分配/回收 · 引用计数</text>
+              <text x="382" y="354" text-anchor="middle" fill="var(--text-muted)" font-size="11">xxhash 链式哈希 → Prefix Caching 复用</text>
+            </g>
+
+            <!-- 6. Prepare Prefill -->
+            <g class="svg-node" data-id="model_runner" data-track="prefill">
+              <rect x="586" y="74" width="174" height="74" rx="10" fill="var(--bg-card)" stroke="var(--accent)" stroke-width="1.6"/>
+              <text x="673" y="98" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="700">prepare_prefill()</text>
+              <text x="673" y="116" text-anchor="middle" fill="var(--text-muted)" font-size="10.8">cu_seqlens_q/k + slot_mapping</text>
+              <text x="673" y="133" text-anchor="middle" fill="var(--text-muted)" font-size="10.8">Eager + flash_attn_varlen</text>
+            </g>
+
+            <!-- 7. Prepare Decode -->
+            <g class="svg-node" data-id="model_runner" data-track="decode">
+              <rect x="586" y="190" width="174" height="74" rx="10" fill="var(--bg-card)" stroke="var(--amber)" stroke-width="1.6"/>
+              <text x="673" y="214" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="700">prepare_decode()</text>
+              <text x="673" y="232" text-anchor="middle" fill="var(--text-muted)" font-size="10.8">last_token + context_lens</text>
+              <text x="673" y="249" text-anchor="middle" fill="var(--text-muted)" font-size="10.8">CUDA Graph + with_kvcache</text>
+            </g>
+
+            <!-- 8. Qwen3 + Attention -->
+            <g class="svg-node" data-id="qwen3" data-track="all">
+              <rect x="828" y="104" width="218" height="122" rx="10" fill="var(--bg-card)" stroke="var(--purple)" stroke-width="1.8"/>
+              <text x="937" y="130" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Qwen3ForCausalLM</text>
+              <text x="937" y="150" text-anchor="middle" fill="var(--text-muted)" font-size="11">Embed → L × DecoderLayer</text>
+              <text x="937" y="168" text-anchor="middle" fill="var(--purple)" font-size="10.8">Triton store_kvcache_kernel</text>
+              <text x="937" y="185" text-anchor="middle" fill="var(--purple)" font-size="10.8">FlashAttention · TP AllReduce</text>
+              <text x="937" y="203" text-anchor="middle" fill="var(--text-muted)" font-size="11">ParallelLMHead → logits</text>
+            </g>
+
+            <!-- 9. Sampler -->
+            <g class="svg-node" data-id="ops" data-track="all">
+              <rect x="828" y="288" width="218" height="82" rx="10" fill="var(--bg-card)" stroke="var(--purple)" stroke-width="1.5"/>
+              <text x="937" y="314" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">Sampler (rank 0)</text>
+              <text x="937" y="334" text-anchor="middle" fill="var(--text-muted)" font-size="11">温度缩放 + Softmax + 指数采样</text>
+              <text x="937" y="352" text-anchor="middle" fill="var(--text-muted)" font-size="11">产出本轮 token_ids → reset_context</text>
+            </g>
+
+            <!-- 10. Postprocess -->
+            <g class="svg-node" data-id="scheduler" data-track="all">
+              <rect x="586" y="288" width="174" height="82" rx="10" fill="var(--bg-card)" stroke="var(--green)" stroke-width="1.5"/>
+              <text x="673" y="314" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="700">postprocess()</text>
+              <text x="673" y="334" text-anchor="middle" fill="var(--text-muted)" font-size="10.8">满块算哈希 · 追加 token</text>
+              <text x="673" y="352" text-anchor="middle" fill="var(--text-muted)" font-size="10.8">判 EOS/max_tokens 回收块</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="diagram-inspector" id="macroInspector">
+          <div>
+            <div class="inspector-title" id="insTitle">💡 点击上方任意节点查看核心职责</div>
+            <div class="inspector-text" id="insDesc">整条链路以 <code>LLMEngine.step()</code> 为心跳：每拍依次完成“调度选批 → GPU 算一层套娃模型 → 写回状态与回收块”。</div>
+          </div>
+          <button class="btn" id="insJumpBtn" type="button" style="display:none;">定位并展开对应模块 ↓</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Functional Module Tree -->
+    <section id="modules">
+      <div class="section-head">
+        <div>
+          <div class="section-tag">LEVEL 2 · MESO VIEW</div>
+          <h2>功能模块职责树（点击卡片逐层展开）</h2>
+          <p class="section-desc">按工程职责分为 4 层；默认仅显示一句话定位，点击即可查看类、关键方法、数据结构与源码行号。</p>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="btn-group" id="layerFilters">
+          <button class="btn active" data-layer="all" type="button">全部模块</button>
+          <button class="btn" data-layer="entry" type="button">入口与配置</button>
+          <button class="btn" data-layer="engine" type="button">调度与块管理</button>
+          <button class="btn" data-layer="runner" type="button">GPU 执行与工具</button>
+          <button class="btn" data-layer="model" type="button">模型与底层算子</button>
+        </div>
+        <div class="btn-group">
+          <input class="search-input" id="moduleSearch" type="search" placeholder="搜索类名、方法或文件名..." />
+          <button class="btn" id="toggleAllCards" type="button">全部展开</button>
+        </div>
+      </div>
+
+      <div id="moduleTreeContainer"></div>
+    </section>
+
+    <!-- Section 3: Core Scheduling State Machine & Block Lifecycle -->
+    <section id="mechanisms">
+      <div class="section-head">
+        <div>
+          <div class="section-tag">LEVEL 3 · FOCUS VIEW</div>
+          <h2>核心调度状态机 &amp; KV 显存块生命周期</h2>
+          <p class="section-desc">聚焦推理引擎最精妙的两套核心机制，通过下方步骤器一步步推演真实代码执行过程。</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="tabs">
+          <button class="btn active" data-tab="schedTab" type="button">① 请求状态机与 Continuous Batching</button>
+          <button class="btn" data-tab="blockTab" type="button">② BlockManager 块生命周期与 Prefix Caching</button>
+        </div>
+
+        <!-- Tab 1: Scheduler State Machine -->
+        <div class="tab-pane active" id="schedTab">
+          <div class="svg-wrap">
+            <svg id="schedSvg" viewBox="0 0 1000 310" width="1000" height="310" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <marker id="arr-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--text-muted)" />
+                </marker>
+                <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--red)" />
+                </marker>
+                <marker id="arr-grn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--green)" />
+                </marker>
+              </defs>
+
+              <!-- Edges -->
+              <!-- New -> Waiting -->
+              <path id="se-0" class="svg-edge" d="M 140 155 L 210 155" stroke="var(--text-muted)" stroke-width="2" fill="none" marker-end="url(#arr-s)"/>
+              <!-- Waiting self loop (chunked prefill) -->
+              <path id="se-1" class="svg-edge" d="M 275 110 C 275 40, 365 40, 365 110" stroke="var(--amber)" stroke-width="2" fill="none" marker-end="url(#arr-s)"/>
+              <text x="320" y="50" text-anchor="middle" fill="var(--amber)" font-size="11">队头 Chunked Prefill 未完（留在 waiting[0]）</text>
+              <!-- Waiting -> Running -->
+              <path id="se-2" class="svg-edge" d="M 426 155 L 546 155" stroke="var(--green)" stroke-width="2.2" fill="none" marker-end="url(#arr-grn)"/>
+              <text x="486" y="142" text-anchor="middle" fill="var(--green)" font-size="11">Prefill 完毕</text>
+              <!-- Running self loop (Decode) -->
+              <path id="se-3" class="svg-edge" d="M 610 110 C 610 40, 700 40, 700 110" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#arr-s)"/>
+              <text x="655" y="50" text-anchor="middle" fill="var(--accent)" font-size="11">每步 Decode +1 token（may_append）</text>
+              <!-- Preempt: Running -> Waiting -->
+              <path id="se-4" class="svg-edge" d="M 655 202 C 655 280, 320 280, 320 202" stroke="var(--red)" stroke-width="2" stroke-dasharray="6 4" fill="none" marker-end="url(#arr-red)"/>
+              <text x="488" y="274" text-anchor="middle" fill="var(--red)" font-size="11.5" font-weight="600">显存不足 → preempt()：释放全部块，塞回 waiting 队头重算</text>
+              <!-- Running -> Finished -->
+              <path id="se-5" class="svg-edge" d="M 762 155 L 836 155" stroke="var(--green)" stroke-width="2.2" fill="none" marker-end="url(#arr-grn)"/>
+              <text x="799" y="142" text-anchor="middle" fill="var(--green)" font-size="10.5">EOS / max</text>
+
+              <!-- Nodes -->
+              <g id="sn-new" class="svg-node">
+                <rect x="24" y="122" width="116" height="66" rx="10" fill="var(--bg-card)" stroke="var(--border-strong)" stroke-width="1.6"/>
+                <text x="82" y="150" text-anchor="middle" fill="var(--text)" font-size="13" font-weight="700">新请求到达</text>
+                <text x="82" y="170" text-anchor="middle" fill="var(--text-muted)" font-size="11">add_request()</text>
+              </g>
+
+              <g id="sn-waiting" class="svg-node">
+                <rect x="214" y="112" width="212" height="86" rx="12" fill="var(--bg-card)" stroke="var(--amber)" stroke-width="2"/>
+                <text x="320" y="142" text-anchor="middle" fill="var(--amber)" font-size="14" font-weight="700">WAITING</text>
+                <text x="320" y="162" text-anchor="middle" fill="var(--text-muted)" font-size="11">位于 scheduler.waiting 队列</text>
+                <text x="320" y="180" text-anchor="middle" fill="var(--text-muted)" font-size="11">等待分配 KV 块 &amp; 完成 Prefill</text>
+              </g>
+
+              <g id="sn-running" class="svg-node">
+                <rect x="550" y="112" width="212" height="86" rx="12" fill="var(--bg-card)" stroke="var(--accent)" stroke-width="2"/>
+                <text x="656" y="142" text-anchor="middle" fill="var(--accent)" font-size="14" font-weight="700">RUNNING</text>
+                <text x="656" y="162" text-anchor="middle" fill="var(--text-muted)" font-size="11">位于 scheduler.running 队列</text>
+                <text x="656" y="180" text-anchor="middle" fill="var(--text-muted)" font-size="11">持有完整 KV，逐拍参与 Decode</text>
+              </g>
+
+              <g id="sn-finished" class="svg-node">
+                <rect x="840" y="116" width="136" height="78" rx="12" fill="var(--bg-card)" stroke="var(--green)" stroke-width="2"/>
+                <text x="908" y="146" text-anchor="middle" fill="var(--green)" font-size="14" font-weight="700">FINISHED</text>
+                <text x="908" y="167" text-anchor="middle" fill="var(--text-muted)" font-size="11">deallocate() 归还块</text>
+                <text x="908" y="183" text-anchor="middle" fill="var(--text-muted)" font-size="11">移出 running 队列</text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="stepper-controls">
+            <div class="step-dots" id="schedDots"></div>
+            <div class="btn-group">
+              <button class="btn" id="schedPrev" type="button">← 上一步</button>
+              <button class="btn" id="schedNext" type="button">下一步 →</button>
+            </div>
+          </div>
+          <div class="step-card" id="schedStepCard"></div>
+        </div>
+
+        <!-- Tab 2: BlockManager Lifecycle -->
+        <div class="tab-pane" id="blockTab">
+          <div class="svg-wrap">
+            <svg id="blockSvg" viewBox="0 0 1000 315" width="1000" height="315" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <marker id="arr-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--text-muted)" />
+                </marker>
+                <marker id="arr-purp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--purple)" />
+                </marker>
+              </defs>
+
+              <!-- Edges -->
+              <!-- Free -> Used (allocate new) -->
+              <path id="be-0" class="svg-edge" d="M 284 115 L 434 115" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#arr-b)"/>
+              <text x="359" y="102" text-anchor="middle" fill="var(--accent)" font-size="11">_allocate_block()（清旧哈希, ref=1）</text>
+              <!-- Used -> Free (deallocate) -->
+              <path id="be-1" class="svg-edge" d="M 434 176 L 284 176" stroke="var(--amber)" stroke-width="2" fill="none" marker-end="url(#arr-b)"/>
+              <text x="359" y="196" text-anchor="middle" fill="var(--amber)" font-size="11">deallocate()：ref 归 0 回池（保留哈希！）</text>
+              <!-- Used -> HashTable -->
+              <path id="be-2" class="svg-edge" d="M 676 122 L 758 122" stroke="var(--purple)" stroke-width="2" fill="none" marker-end="url(#arr-purp)"/>
+              <text x="717" y="108" text-anchor="middle" fill="var(--purple)" font-size="10.5">hash_blocks()</text>
+              <!-- HashTable -> Used (shared hit) -->
+              <path id="be-3" class="svg-edge" d="M 758 170 L 676 170" stroke="var(--green)" stroke-width="2" fill="none" marker-end="url(#arr-b)"/>
+              <text x="717" y="189" text-anchor="middle" fill="var(--green)" font-size="10.5">命中已用块 ref++</text>
+              <!-- HashTable -> Free (revive) -->
+              <path id="be-4" class="svg-edge" d="M 868 200 C 868 286, 154 286, 154 200" stroke="var(--purple)" stroke-width="2" stroke-dasharray="6 4" fill="none" marker-end="url(#arr-purp)"/>
+              <text x="510" y="276" text-anchor="middle" fill="var(--purple)" font-size="11.5" font-weight="600">Prefix Cache 命中空闲块（复活！）：直接从 free_block_ids 捞出复用旧 KV，无需重算</text>
+
+              <!-- Nodes -->
+              <g id="bn-free" class="svg-node">
+                <rect x="28" y="88" width="252" height="110" rx="12" fill="var(--bg-card)" stroke="var(--accent)" stroke-width="2"/>
+                <text x="154" y="118" text-anchor="middle" fill="var(--accent)" font-size="13.5" font-weight="700">free_block_ids (deque)</text>
+                <text x="154" y="140" text-anchor="middle" fill="var(--text-muted)" font-size="11">所有 ref_count == 0 的空闲块</text>
+                <text x="154" y="159" text-anchor="middle" fill="var(--text-muted)" font-size="11">左端 popleft() 分配（最久未用优先淘汰）</text>
+                <text x="154" y="178" text-anchor="middle" fill="var(--text-muted)" font-size="11">右端 append() 归还（近似 LRU 缓存）</text>
+              </g>
+
+              <g id="bn-used" class="svg-node">
+                <rect x="438" y="88" width="236" height="110" rx="12" fill="var(--bg-card)" stroke="var(--green)" stroke-width="2"/>
+                <text x="556" y="118" text-anchor="middle" fill="var(--green)" font-size="13.5" font-weight="700">used_block_ids (set)</text>
+                <text x="556" y="140" text-anchor="middle" fill="var(--text-muted)" font-size="11">正在被 1 条或多条序列引用</text>
+                <text x="556" y="159" text-anchor="middle" fill="var(--text-muted)" font-size="11">ref_count ≥ 1（共享前缀时递增）</text>
+                <text x="556" y="178" text-anchor="middle" fill="var(--text-muted)" font-size="11">写满 256 token 后进入哈希表</text>
+              </g>
+
+              <g id="bn-hash" class="svg-node">
+                <rect x="762" y="88" width="212" height="110" rx="12" fill="var(--bg-card)" stroke="var(--purple)" stroke-width="2"/>
+                <text x="868" y="118" text-anchor="middle" fill="var(--purple)" font-size="13.5" font-weight="700">hash_to_block_id (dict)</text>
+                <text x="868" y="140" text-anchor="middle" fill="var(--text-muted)" font-size="11">key: 链式 xxhash64(前缀, tokens)</text>
+                <text x="868" y="159" text-anchor="middle" fill="var(--text-muted)" font-size="11">val: 物理 block_id</text>
+                <text x="868" y="178" text-anchor="middle" fill="var(--text-muted)" font-size="11">仅对满块建立索引，支持精确校验</text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="stepper-controls">
+            <div class="step-dots" id="blockDots"></div>
+            <div class="btn-group">
+              <button class="btn" id="blockPrev" type="button">← 上一步</button>
+              <button class="btn" id="blockNext" type="button">下一步 →</button>
+            </div>
+          </div>
+          <div class="step-card" id="blockStepCard"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Reading Roadmap & Deep-Dive Questions -->
+    <section id="roadmap">
+      <div class="section-head">
+        <div>
+          <div class="section-tag">LEVEL 4 · LEARNING GUIDE</div>
+          <h2>推荐源码阅读路线 &amp; 核心技术追问</h2>
+          <p class="section-desc">勾选复选框可本地保存你的阅读进度；下方追问卡片支持一键复制，随时贴回对话让我结合具体行号带你深挖。</p>
+        </div>
+        <div class="progress-bar-wrap">
+          <span id="progressText">已完成 0 / 6 步</span>
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="roadmap-list" id="roadmapList"></div>
+
+        <h3 style="margin-top:26px; font-size:16px;">🎯 5 个最值得深挖的核心技术追问（点击复制直接提问）</h3>
+        <div class="questions-grid" id="questionsGrid"></div>
+      </div>
+    </section>
+
+    <footer>
+      Nano-vLLM 交互式源码导览 · 严格基于 <code>/data1/liyifan/nano-vllm</code> 真实源码构建 · 支持暗色/亮色与本地离线阅读
+    </footer>
+  </main>
+
+  <script>
+    // ===================== 1. DATA DEFINITIONS =====================
+    const MACRO_NODES = {
+      entry: {
+        title: "LLM.generate() — 离线批量推理入口",
+        desc: "位于 nanovllm/llm.py & nanovllm/engine/llm_engine.py#L96-L142。接收 prompts 和 sampling_params，循环调用 add_request() 入队，随后驱动 while not self.is_finished(): step() 主循环并实时统计 Prefill/Decode 吞吐。",
+        targetCard: "llm_engine"
+      },
+      output: {
+        title: "排序 & Tokenizer 解码输出",
+        desc: "位于 nanovllm/engine/llm_engine.py#L137-L142。各请求可能乱序完成，generate() 按 seq_id 升序还原输入顺序，解码 completion_token_ids 返回 [{\"text\": ..., \"token_ids\": ...}]。",
+        targetCard: "llm_engine"
+      },
+      sequence: {
+        title: "Sequence — 单条请求的状态机与元数据",
+        desc: "位于 nanovllm/engine/sequence.py#L15-L90。维护 token_ids、num_cached_tokens、num_scheduled_tokens 和物理块表 block_table，并定制 __getstate__ 减小多卡通信开销。",
+        targetCard: "sequence"
+      },
+      scheduler: {
+        title: "Scheduler — Continuous Batching 调度大脑",
+        desc: "位于 nanovllm/engine/scheduler.py#L8-L131。维护 waiting / running 双端队列：schedule() 优先排 Prefill（仅队头允许分块），无 Prefill 时排 Decode 并在显存不足时 preempt() 抢占；postprocess() 写回采样结果并释放完成请求。",
+        targetCard: "scheduler"
+      },
+      block_manager: {
+        title: "BlockManager — 分页 KV Cache 与 Prefix Caching",
+        desc: "位于 nanovllm/engine/block_manager.py#L26-L167。管理固定 256-token 物理块的分配、引用计数与回收，并用 xxhash 链式哈希在多个请求间安全复用相同前缀的 KV 块。",
+        targetCard: "block_manager"
+      },
+      model_runner: {
+        title: "ModelRunner — GPU 显存规划与两套数据准备轨道",
+        desc: "位于 nanovllm/engine/model_runner.py#L15-L265。启动时 warmup + allocate_kv_cache + 录制 Decode CUDA Graph；运行时按 is_prefill 分走 prepare_prefill() 或 prepare_decode()，通过 set_context() 把元信息透传给深层 Attention。",
+        targetCard: "model_runner"
+      },
+      qwen3: {
+        title: "Qwen3ForCausalLM + Attention — 神经网络本体",
+        desc: "位于 nanovllm/models/qwen3.py & nanovllm/layers/attention.py。执行 Embedding → L 层 (Fused Add+RMSNorm + Qwen3Attention + SwiGLU MLP) → ParallelLMHead。每层 Attention 内先用 Triton store_kvcache_kernel 写 KV，再调 FlashAttention。",
+        targetCard: "qwen3"
+      },
+      ops: {
+        title: "Sampler — 温度缩放与 Gumbel-Max 采样",
+        desc: "位于 nanovllm/layers/sampler.py#L5-L12。仅在 rank 0 执行，用 @torch.compile 融合温度除法、Softmax 和指数分布采样，输出本轮新生成的 token_ids。",
+        targetCard: "ops"
+      }
+    };
+
+    const MODULE_GROUPS = [
+      {
+        layer: "entry",
+        badge: "LAYER 1",
+        badgeClass: "badge-entry",
+        title: "入口与全局配置层",
+        note: "对外 API、全局超参校验、采样参数与运行脚本",
+        cards: [
+          {
+            id: "config",
+            name: "全局配置与采样参数",
+            file: "nanovllm/config.py · sampling_params.py · llm.py",
+            oneliner: "封装引擎静态配置、HuggingFace 模型配置校验以及每条请求的采样超参。",
+            classes: [
+              "<code>Config</code> (config.py#L7-L25)：集中管理显存比例、块大小、TP 数、Token 预算",
+              "<code>SamplingParams</code> (sampling_params.py#L5-L11)：temperature / max_tokens / ignore_eos",
+              "<code>LLM(LLMEngine)</code> (llm.py#L4-L5)：对外顶层门面类"
+            ],
+            methods: [
+              "<code>Config.__post_init__()</code> (L20-L25)：校验目录、<code>kvcache_block_size % 256 == 0</code>、加载 <code>AutoConfig</code>",
+              "<code>SamplingParams.__post_init__()</code> (L10-L11)：断言 <code>temperature &gt; 1e-10</code>（禁止贪心 0）"
+            ],
+            dataflow: [
+              "输入：用户传入的 <code>model</code> 本地路径与关键字参数",
+              "关键约束：<code>max_model_len = min(max_model_len, hf_config.max_position_embeddings)</code>",
+              "运行时回填：<code>config.eos</code> 与 <code>config.num_kvcache_blocks</code> 在初始化后填入"
+            ],
+            loc: "nanovllm/config.py#L1-L25 | nanovllm/sampling_params.py#L1-L11 | nanovllm/llm.py#L1-L5"
+          },
+          {
+            id: "examples",
+            name: "离线推理示例与吞吐压测脚本",
+            file: "example.py · bench.py",
+            oneliner: "展示最小可运行调用方式以及 256 并发随机长度序列的吞吐量基准测试。",
+            classes: [
+              "无类，均为独立可执行脚本"
+            ],
+            methods: [
+              "<code>example.py: main()</code> (L6-L37)：加载 Tokenizer、套 chat template、调 <code>llm.generate()</code>",
+              "<code>bench.py: main()</code> (L8-L28)：256 条 100~1024 token 请求压测，开启 CUDA Graph 统计 tok/s"
+            ],
+            dataflow: [
+              "注意：当前仓库 <code>ModelRunner</code> 硬编码了 <code>Qwen3ForCausalLM</code>（纯文本），跑实验需配纯文本 Qwen3 权重",
+              "<code>bench.py</code> 直接传入 <code>list[list[int]]</code> token ID，跳过分词开销专注测推理吞吐"
+            ],
+            loc: "example.py#L1-L40 | bench.py#L1-L32"
+          }
+        ]
+      },
+      {
+        layer: "engine",
+        badge: "LAYER 2",
+        badgeClass: "badge-engine",
+        title: "调度与显存块管理层（CPU 控制面）",
+        note: "只操作逻辑对象、队列与块号，不直接触碰 GPU 显存张量",
+        cards: [
+          {
+            id: "llm_engine",
+            name: "推理引擎总控（Main Loop）",
+            file: "nanovllm/engine/llm_engine.py",
+            oneliner: "拉起多卡 Worker 进程、组装 Scheduler 与 ModelRunner，并循环驱动 step() 直至全部请求完成。",
+            classes: [
+              "<code>LLMEngine</code> (L16-L142)"
+            ],
+            methods: [
+              "<code>__init__(model, **kwargs)</code> (L18-L44)：按 TP 数 <code>spawn</code> rank&gt;0 进程，主进程构造 rank 0 <code>ModelRunner</code> 与 <code>Scheduler</code>",
+              "<code>add_request(prompt, sampling_params)</code> (L56-L61)：分词 → 创建 <code>Sequence</code> → 推入 <code>scheduler.waiting</code>",
+              "<code>step()</code> (L66-L85)：<code>schedule()</code> → <code>model_runner.call('run', ...)</code> → <code>postprocess()</code> → 返回已完成输出",
+              "<code>generate(prompts, sampling_params)</code> (L96-L142)：主循环 + tqdm 吞吐统计 + 按 <code>seq_id</code> 还原顺序解码"
+            ],
+            dataflow: [
+              "<code>step()</code> 返回 <code>(outputs, num_tokens)</code>：正数代表 Prefill token 数，负数代表 Decode 并发序列数",
+              "注册 <code>atexit.register(self.exit)</code> 确保退出时优雅关闭多卡子进程与共享内存"
+            ],
+            loc: "nanovllm/engine/llm_engine.py#L16-L142"
+          },
+          {
+            id: "sequence",
+            name: "请求状态机与数据结构",
+            file: "nanovllm/engine/sequence.py",
+            oneliner: "封装单条推理请求的全部状态、Token 历史、缓存进度与私有物理块表。",
+            classes: [
+              "<code>SequenceStatus(Enum)</code> (L8-L12)：<code>WAITING / RUNNING / FINISHED</code>",
+              "<code>Sequence</code> (L15-L90)：类变量 <code>block_size = 256</code> 与自增 <code>counter</code>"
+            ],
+            methods: [
+              "<code>num_blocks</code> / <code>last_block_num_tokens</code> / <code>block(i)</code> (L58-L72)：逻辑块数与按块切片",
+              "<code>append_token(token_id)</code> (L74-L77)：追加生成词并推进 <code>num_tokens</code>",
+              "<code>__getstate__() / __setstate__()</code> (L79-L90)：Decode 时只序列化 <code>last_token</code>，避免多卡重复传整串历史"
+            ],
+            dataflow: [
+              "核心计数三元组：<code>num_tokens</code>（总长）、<code>num_cached_tokens</code>（已有 KV 数）、<code>num_scheduled_tokens</code>（本轮待算）",
+              "<code>block_table: list[int]</code>：逻辑块号 → 物理块号的一维映射表"
+            ],
+            loc: "nanovllm/engine/sequence.py#L8-L90"
+          },
+          {
+            id: "scheduler",
+            name: "批调度器（Continuous Batching）",
+            file: "nanovllm/engine/scheduler.py",
+            oneliner: "管理 waiting/running 队列，决策每拍跑 Prefill 还是 Decode、分块大小、抢占与后处理。",
+            classes: [
+              "<code>Scheduler</code> (L8-L131)：持有 <code>waiting</code>、<code>running</code> 两个 <code>deque</code> 及 <code>block_manager</code>"
+            ],
+            methods: [
+              "<code>schedule() -&gt; tuple[list[Sequence], bool]</code> (L38-L106)：优先排 Prefill（仅队头允许 Chunked Prefill）；否则排 Decode 并检查 <code>can_append</code>",
+              "<code>preempt(seq)</code> (L110-L114)：释放全部 KV 块、重置 <code>is_prefill=True</code>、插回 <code>waiting</code> 队头",
+              "<code>postprocess(seqs, token_ids, is_prefill)</code> (L117-L131)：调用 <code>hash_blocks</code>、更新缓存数、丢弃未完分块的半成品采样、判结束释放块"
+            ],
+            dataflow: [
+              "返回整批共享的布尔标志 <code>is_prefill</code>，决定下游 GPU 走 Prefill 还是 Decode 轨道",
+              "L67 <code>if remaining &lt; num_tokens and scheduled_seqs: break</code> 保证防死锁同时不乱拆短请求"
+            ],
+            loc: "nanovllm/engine/scheduler.py#L8-L131"
+          },
+          {
+            id: "block_manager",
+            name: "KV Cache 物理块管理器",
+            file: "nanovllm/engine/block_manager.py",
+            oneliner: "以 256-token 块为粒度管理显存池，并通过引用计数与链式 xxhash 实现前缀缓存复用。",
+            classes: [
+              "<code>Block</code> (L8-L23)：<code>block_id / ref_count / hash / token_ids</code>",
+              "<code>BlockManager</code> (L26-L167)：维护 <code>blocks</code>、<code>free_block_ids</code>、<code>used_block_ids</code>、<code>hash_to_block_id</code>"
+            ],
+            methods: [
+              "<code>compute_hash(token_ids, prefix=-1)</code> (L43-L49)：<code>xxhash.xxh64</code> 将前一块哈希与本块 tokens 链式哈希",
+              "<code>can_allocate(seq) -&gt; int</code> (L76-L96)：查最长命中前缀块数并核算所需空闲块，不够返回 <code>-1</code>",
+              "<code>allocate(seq, num_cached_blocks)</code> (L99-L125)：复用命中块（已用 <code>ref++</code> / 空闲复活）+ 分配新块",
+              "<code>can_append / may_append</code> (L140-L149)：当 <code>len(seq) % block_size == 1</code> 时为新块申请物理空间",
+              "<code>hash_blocks(seq)</code> (L152-L167)：仅对刚填满的完整块计算链式哈希写入缓存字典"
+            ],
+            dataflow: [
+              "延迟淘汰设计：<code>deallocate()</code> 归零回池时不删哈希，留到 <code>_allocate_block()</code> 真正复写该块时才删旧映射",
+              "<code>can_allocate</code> 只匹配到 <code>seq.num_blocks - 1</code>，确保最后至少留 1 个 token 参与前向计算"
+            ],
+            loc: "nanovllm/engine/block_manager.py#L8-L167"
+          }
+        ]
+      },
+      {
+        layer: "runner",
+        badge: "LAYER 3",
+        badgeClass: "badge-runner",
+        title: "GPU 执行、显存规划与工具层",
+        note: "把逻辑调度翻译成 GPU 张量、多卡同步、CUDA Graph 与权重加载",
+        cards: [
+          {
+            id: "model_runner",
+            name: "GPU 执行引擎与显存/图管理",
+            file: "nanovllm/engine/model_runner.py",
+            oneliner: "负责 NCCL 初始化、KV Cache 显存分配、Prefill/Decode 数据组装、CUDA Graph 录制与多卡指令广播。",
+            classes: [
+              "<code>ModelRunner</code> (L15-L265)"
+            ],
+            methods: [
+              "<code>warmup_model()</code> &amp; <code>allocate_kv_cache()</code> (L91-L121)：跑峰值测算后按剩余显存开辟 6D <code>kv_cache</code> 并切片挂到每层",
+              "<code>prepare_prefill(seqs)</code> / <code>prepare_decode(seqs)</code> (L132-L196)：组装 <code>input_ids / positions / slot_mapping / cu_seqlens / block_tables</code>",
+              "<code>capture_cudagraph()</code> (L231-L265)：按离散 bs <code>[1,2,4,8,16,...]</code> 倒序录制 Decode 图并共享 <code>graph_pool</code>",
+              "<code>run(seqs, is_prefill)</code> &amp; <code>run_model()</code> (L204-L228)：执行前向（Decode 可 replay 图）→ <code>compute_logits</code> → <code>Sampler</code>",
+              "<code>call / write_shm / read_shm / loop</code> (L61-L89)：TP&gt;1 时 rank 0 写 1MB <code>SharedMemory</code> + <code>Event</code> 唤醒其他 rank"
+            ],
+            dataflow: [
+              "<code>self.kv_cache</code> 形状：<code>[2, num_layers, num_blocks, block_size, num_kv_heads, head_dim]</code>",
+              "CUDA Graph 填补 padding 时将多余 <code>slot_mapping</code> 填 <code>-1</code>，避免污染真实 KV Cache"
+            ],
+            loc: "nanovllm/engine/model_runner.py#L15-L265"
+          },
+          {
+            id: "utils",
+            name: "前向全局上下文 &amp; 权重加载器",
+            file: "nanovllm/utils/context.py · loader.py",
+            oneliner: "透传当前步的变长/分页元数据给深层算子，并将 Safetensors 权重按合并与并行规则载入模型。",
+            classes: [
+              "<code>Context</code> (context.py#L6-L14)：保存 <code>is_prefill / cu_seqlens_q/k / slot_mapping / context_lens / block_tables</code>"
+            ],
+            methods: [
+              "<code>get_context() / set_context() / reset_context()</code> (context.py#L18-L27)：全局单例 <code>_CONTEXT</code> 读写",
+              "<code>load_model(model, path)</code> (loader.py#L12-L28)：扫描 <code>*.safetensors</code>，依据 <code>packed_modules_mapping</code> 映射到 <code>qkv_proj / gate_up_proj</code> 并调各自 <code>weight_loader</code> 切分 TP 分片"
+            ],
+            dataflow: [
+              "借助全局 <code>Context</code>，<code>Qwen3Model.forward(input_ids, positions)</code> 签名极其干净，不被分页参数污染"
+            ],
+            loc: "nanovllm/utils/context.py#L1-L27 | nanovllm/utils/loader.py#L1-L28"
+          }
+        ]
+      },
+      {
+        layer: "model",
+        badge: "LAYER 4",
+        badgeClass: "badge-model",
+        title: "模型主体与核心算子层",
+        note: "Qwen3 神经网络本体、Triton KV 写入核、FlashAttention、张量并行与编译融合算子",
+        cards: [
+          {
+            id: "qwen3",
+            name: "Qwen3 完整神经网络本体",
+            file: "nanovllm/models/qwen3.py",
+            oneliner: "以 5 个嵌套类实现标准现代 Decoder-only Transformer（GQA、QK-Norm、RoPE、SwiGLU、融合残差）。",
+            classes: [
+              "<code>Qwen3ForCausalLM</code> (L186-L216)：顶层封装（拆开 <code>forward</code> 与 <code>compute_logits</code>，支持词表权重共享）",
+              "<code>Qwen3Model</code> (L162-L183)：<code>embed_tokens</code> → L 层 <code>Qwen3DecoderLayer</code> → 最终 <code>RMSNorm</code>",
+              "<code>Qwen3DecoderLayer</code> (L120-L159)：双线 <code>(hidden_states, residual)</code> 延迟残差融合",
+              "<code>Qwen3Attention</code> (L14-L88)：<code>qkv_proj</code> → 拆头 → QK-Norm → RoPE → <code>Attention</code> → <code>o_proj</code>",
+              "<code>Qwen3MLP</code> (L91-L117)：<code>gate_up_proj</code> → <code>SiluAndMul</code> → <code>down_proj</code>"
+            ],
+            methods: [
+              "<code>packed_modules_mapping</code> (L187-L193)：将 HF 的 <code>q/k/v_proj</code> 与 <code>gate/up_proj</code> 映射到合并权重层",
+              "<code>Qwen3DecoderLayer.forward(positions, hidden_states, residual)</code> (L146-L159)：延迟一步把残差加与下一步 RMSNorm 融合"
+            ],
+            dataflow: [
+              "全流程扁平 2D 传递：<code>input_ids [N]</code> → <code>hidden_states [N, hidden_size]</code> → <code>logits [bs, vocab_size]</code>",
+              "<code>o.flatten(1, -1)</code> 统一把 Prefill <code>[N, H, D]</code> 与 Decode <code>[bs, 1, H, D]</code> 压回 <code>[N, H*D]</code>"
+            ],
+            loc: "nanovllm/models/qwen3.py#L14-L216"
+          },
+          {
+            id: "attention",
+            name: "Attention 与 Triton KV Cache 写入 Kernel",
+            file: "nanovllm/layers/attention.py",
+            oneliner: "全仓库唯一手写 GPU Kernel：先按 slot_mapping 散列写入 KV Cache，再分轨调用 FlashAttention。",
+            classes: [
+              "<code>Attention(nn.Module)</code> (L43-L75)：持有当前层 <code>k_cache / v_cache</code> 视图"
+            ],
+            methods: [
+              "<code>@triton.jit store_kvcache_kernel(...)</code> (L10-L30)：Grid=(N,)，每 Block 负责 1 个 token，遇 <code>slot == -1</code> 跳过，按 <code>key_stride/value_stride</code> 零拷贝写入连续槽位",
+              "<code>store_kvcache(k, v, k_cache, v_cache, slot_mapping)</code> (L33-L40)：校验内存布局 stride 契约并启动核函数",
+              "<code>Attention.forward(q, k, v)</code> (L59-L75)：Prefill 调 <code>flash_attn_varlen_func</code>；Decode 调 <code>flash_attn_with_kvcache(q.unsqueeze(1), ...)</code>"
+            ],
+            dataflow: [
+              "<code>k_cache / v_cache</code> 每层形状：<code>[num_blocks, block_size, num_kv_heads, head_dim]</code>",
+              "当 Prefill 存在历史缓存（<code>block_tables is not None</code>），直接将 <code>k, v</code> 切换为全局分页 <code>k_cache, v_cache</code>"
+            ],
+            loc: "nanovllm/layers/attention.py#L10-L75"
+          },
+          {
+            id: "tp_layers",
+            name: "张量并行线性层与词表层（Megatron TP）",
+            file: "nanovllm/layers/linear.py · embed_head.py",
+            oneliner: "将大矩阵与词表按列/行切分到多张 GPU 卡，并负责按 TP rank 精确加载权重与跨卡归约。",
+            classes: [
+              "<code>ColumnParallelLinear / MergedColumnParallelLinear / QKVParallelLinear</code> (linear.py#L54-L128)：按输出维切分，无通信",
+              "<code>RowParallelLinear</code> (linear.py#L131-L156)：按输入维切分，前向末尾执行 <code>dist.all_reduce(y)</code>",
+              "<code>VocabParallelEmbedding / ParallelLMHead</code> (embed_head.py#L9-L66)：按词表维切分"
+            ],
+            methods: [
+              "<code>weight_loader(...)</code>：每个并行层自带分片加载逻辑，被 <code>loader.py</code> 自动回调",
+              "<code>ParallelLMHead.forward(x)</code> (embed_head.py#L56-L66)：Prefill 时用 <code>cu_seqlens_q[1:] - 1</code> 只切尾 token 算 logits，多卡时 <code>dist.gather</code> 到 rank 0"
+            ],
+            dataflow: [
+              "经典配对：<code>QKVParallel (列) → RowParallel o_proj (行+AllReduce)</code>；<code>MergedColumn gate_up → RowParallel down_proj (+AllReduce)</code>，每层仅 2 次通信"
+            ],
+            loc: "nanovllm/layers/linear.py#L12-L156 | nanovllm/layers/embed_head.py#L9-L66"
+          },
+          {
+            id: "ops",
+            name: "融合小算子（RMSNorm / RoPE / SiLU / Sampler）",
+            file: "layernorm.py · rotary_embedding.py · activation.py · sampler.py",
+            oneliner: "使用 @torch.compile 融合所有访存密集型小算子，降低 GPU Kernel 启动与 HBM 读写开销。",
+            classes: [
+              "<code>RMSNorm</code> (layernorm.py#L5-L50)：支持纯归一化与 <code>add_rms_forward</code> 残差融合",
+              "<code>RotaryEmbedding</code> (rotary_embedding.py#L17-L48)：预计算 <code>cos_sin_cache</code>，用 <code>@lru_cache(1)</code> 全局共享",
+              "<code>SiluAndMul</code> (activation.py#L6-L11)：SwiGLU 门控激活",
+              "<code>Sampler</code> (sampler.py#L5-L12)：温度缩放 + Softmax + Gumbel-Max 采样"
+            ],
+            methods: [
+              "<code>RMSNorm.add_rms_forward(x, residual)</code> (L28-L40)：FP32 精度完成加残差 + 方差均值 + rsqrt 缩放",
+              "<code>RotaryEmbedding.forward(positions, q, k)</code> (L38-L48)：按位置查表仅旋转 Q 和 K",
+              "<code>Sampler.forward(logits, temperatures)</code> (L8-L12)：<code>probs / Exp(1)</code> 取 <code>argmax</code> 等价多项式采样"
+            ],
+            dataflow: [
+              "所有归一化与旋转都在 FP32 中间精度计算后再转回原 BF16/FP16，兼顾数值稳定与速度"
+            ],
+            loc: "nanovllm/layers/layernorm.py | rotary_embedding.py | activation.py | sampler.py"
+          }
+        ]
+      }
+    ];
+
+    const SCHED_STEPS = [
+      {
+        label: "1. 入队",
+        title: "请求到达并进入 WAITING 队列",
+        loc: "llm_engine.py#L56-L61 · scheduler.py#L33-L34",
+        desc: "用户调用 generate() 后，每条 prompt 经 Tokenizer 编码成 token_ids，封装为 Sequence(status=WAITING, is_prefill=True)，按到达顺序 append 到 scheduler.waiting 队尾。此时尚未占用任何 GPU 显存块。",
+        nodes: ["sn-new", "sn-waiting"],
+        edges: ["se-0"]
+      },
+      {
+        label: "2. Prefill / 分块",
+        title: "Prefill 优先调度与队头 Chunked Prefill",
+        loc: "scheduler.py#L46-L84 · postprocess#L123-L124",
+        desc: "每拍 schedule() 先看 waiting：调用 block_manager.can_allocate() 查 Prefix Cache 并确认空闲块足够，再按 max_num_batched_tokens 扣减预算。若队头请求超过预算，允许它分块执行并继续留在 waiting[0]，postprocess() 会丢弃未完分块的采样结果，只保留写入显存的 KV Cache。",
+        nodes: ["sn-waiting"],
+        edges: ["se-1"]
+      },
+      {
+        label: "3. 转入 Decode",
+        title: "Prefill 完成 → 进入 RUNNING 逐拍 Decode",
+        loc: "scheduler.py#L76-L80 · L88-L106",
+        desc: "当 num_cached_tokens + num_scheduled_tokens == num_tokens 时，状态转为 RUNNING，从 waiting 弹出加入 running，并收下第一个有效生成 token。当 waiting 为空（或暂时无法分配 Prefill）时，schedule() 转入 Decode 阶段：每条序列本轮只算 1 个最新 token（seq.is_prefill=False），并在需要跨块时调用 may_append() 追加物理块。",
+        nodes: ["sn-waiting", "sn-running"],
+        edges: ["se-2", "se-3"]
+      },
+      {
+        label: "4. 抢占 Preempt",
+        title: "显存块耗尽 → 触发抢占与重算回退",
+        loc: "scheduler.py#L92-L98 · L110-L114",
+        desc: "Decode 时若某序列刚好需要新块（len(seq) % 256 == 1）但空闲块池为空（can_append 返回 False），Scheduler 会从 running 队尾弹出其他请求（若无其他请求则抢占自己）调用 preempt()：释放其所有物理块，重置 status=WAITING、is_prefill=True，并 appendleft 插回 waiting 队头——以后资源富余时把已生成词拼进历史走 Prefill 重算。",
+        nodes: ["sn-running", "sn-waiting"],
+        edges: ["se-4"]
+      },
+      {
+        label: "5. 完成回收",
+        title: "命中 EOS 或达上限 → FINISHED 并归还显存",
+        loc: "scheduler.py#L128-L131",
+        desc: "每次 postprocess() 追加完新 token 后，若采样到 EOS（且未设置 ignore_eos）或生成数达到 max_tokens，则标记 FINISHED，立即调用 block_manager.deallocate(seq) 递减块引用计数归还空闲池，并从 running 中移除。当 waiting 和 running 均为空时，主循环结束。",
+        nodes: ["sn-running", "sn-finished"],
+        edges: ["se-5"]
+      }
+    ];
+
+    const BLOCK_STEPS = [
+      {
+        label: "1. 初始池化",
+        title: "启动后全部物理块进入 free_block_ids",
+        loc: "model_runner.py#L112-L115 · block_manager.py#L28-L40",
+        desc: "ModelRunner 根据剩余显存算出 num_kvcache_blocks 并一次性分配连续 6D 显存。BlockManager 创建等量逻辑 Block(ref_count=0, hash=-1)，全部按编号放入 free_block_ids 双端队列；此时 used_block_ids 和 hash_to_block_id 均为空。",
+        nodes: ["bn-free"],
+        edges: []
+      },
+      {
+        label: "2. 首次分配",
+        title: "无前缀命中 → _allocate_block() 领出新块",
+        loc: "block_manager.py#L52-L66 · L122-L125",
+        desc: "新请求到达，can_allocate() 在 hash_to_block_id 中未命中。allocate() 循环从 free_block_ids 左端 popleft() 取出所需数量的物理块，若该块残留旧哈希则从字典中删除（淘汰旧缓存），调用 reset() 置 ref_count=1，移入 used_block_ids 并记入 seq.block_table。",
+        nodes: ["bn-free", "bn-used"],
+        edges: ["be-0"]
+      },
+      {
+        label: "3. 满块入库",
+        title: "填满 256 token → hash_blocks() 链式哈希入库",
+        loc: "block_manager.py#L43-L49 · L152-L167",
+        desc: "每轮模型计算结束调用 postprocess() → hash_blocks(seq)。仅对新填满的完整块（未满的尾块不建索引），把前一块的 hash 与本块 256 个 token_ids 做链式 xxhash64，更新 block.hash / block.token_ids 并登记进 hash_to_block_id，从此可供后续请求共享。",
+        nodes: ["bn-used", "bn-hash"],
+        edges: ["be-2"]
+      },
+      {
+        label: "4. 共享命中",
+        title: "Prefix Cache 命中正在使用的块 → ref_count++",
+        loc: "block_manager.py#L82-L93 · L105-L114",
+        desc: "新请求带着相同系统提示词到来，can_allocate() 逐块算链式哈希查 hash_to_block_id 并逐 token 校验防碰撞。若命中块已在 used_block_ids 中，直接将其 ref_count += 1 并挂进新请求的 block_table，0 显存开销且完全跳过这些块的计算！",
+        nodes: ["bn-hash", "bn-used"],
+        edges: ["be-3"]
+      },
+      {
+        label: "5. 归还与复活",
+        title: "deallocate() 归零回池留哈希 → 空闲块“复活”复用",
+        loc: "block_manager.py#L129-L136 · L115-L119",
+        desc: "请求结束调用 deallocate()，逐块将 ref_count 减 1；归 0 时移回 free_block_ids 右端，但刻意不清除 block.hash 和 hash_to_block_id！只要该块还没被新请求从左端 popleft() 覆写，后续请求若命中它的哈希，allocate() 会直接把它从 free_block_ids 中捞回 used_block_ids，实现类似 LRU 的零重算“复活”！",
+        nodes: ["bn-used", "bn-free", "bn-hash"],
+        edges: ["be-1", "be-4"]
+      }
+    ];
+
+    const ROADMAP = [
+      {
+        id: "r1",
+        step: "STEP 1",
+        title: "建立全链路鸟瞰：入口、配置与主循环",
+        files: "example.py → config.py → sampling_params.py → llm_engine.py (__init__, add_request, step, generate)",
+        goal: "先不看模型数学，只弄清一个 prompt 是怎么变成 Sequence、怎么被 while not is_finished() 一拍拍推进到输出的。"
+      },
+      {
+        id: "r2",
+        step: "STEP 2",
+        title: "吃透调度大脑：队列状态机与分块/抢占",
+        files: "sequence.py → scheduler.py (schedule, preempt, postprocess)",
+        goal: "重点拿具体数字手推一遍：Prefill 优先策略、队头 Chunked Prefill 为什么能防死锁、以及显存不够时 preempt 如何回退。"
+      },
+      {
+        id: "r3",
+        step: "STEP 3",
+        title: "攻克显存分页：BlockManager 与 Prefix Caching",
+        files: "block_manager.py (compute_hash, can_allocate, allocate, may_append, hash_blocks, deallocate)",
+        goal: "理解物理块池的引用计数、链式哈希防碰撞校验，以及回池不删哈希带来的 LRU 复用与延迟淘汰机制。"
+      },
+      {
+        id: "r4",
+        step: "STEP 4",
+        title: "打通 CPU 到 GPU 的桥梁：ModelRunner 显存与元数据",
+        files: "model_runner.py (warmup_model, allocate_kv_cache, prepare_prefill, prepare_decode) + utils/context.py",
+        goal: "算明白 block_bytes 与 num_kvcache_blocks 公式，画清楚 slot_mapping、cu_seqlens_q/k、block_tables 如何映射到 6D KV Cache。"
+      },
+      {
+        id: "r5",
+        step: "STEP 5",
+        title: "精读模型本体与手写 Triton Kernel",
+        files: "models/qwen3.py → layers/attention.py (store_kvcache_kernel, Attention.forward) → layernorm.py / rotary_embedding.py / activation.py / sampler.py",
+        goal: "追踪张量形状从 [N] 到 [bs, vocab_size] 的每一步变化，吃透双线延迟残差融合、stride 零拷贝写入 KV、以及 FlashAttention 两路调用。"
+      },
+      {
+        id: "r6",
+        step: "STEP 6",
+        title: "进阶性能工程：CUDA Graph、多卡 TP 与权重映射",
+        files: "model_runner.py (capture_cudagraph, write_shm/read_shm) → layers/linear.py & embed_head.py → utils/loader.py",
+        goal: "掌握 Decode 固定地址图回放、SharedMemory+Event 多进程同步、Megatron 列行并行组合，以及 Safetensors 合并权重分片加载。"
+      }
+    ];
+
+    const QUESTIONS = [
+      {
+        tag: "CUDA Graph",
+        q: "请结合 model_runner.py 的 capture_cudagraph() 和 run_model()，详细拆解为什么 Decode 要按固定 batch size 倒序录制且共享 graph_pool？图回放时 slot_mapping.fill_(-1) 又是如何保护 KV Cache 的？"
+      },
+      {
+        tag: "Prefix Caching",
+        q: "请带我走一遍 block_manager.py 的“延迟淘汰与空闲块复活”逻辑：为什么 deallocate() 归零回池时不删除 hash_to_block_id，而是在 _allocate_block() 里才删？如果出现不同请求哈希碰撞怎么办？"
+      },
+      {
+        tag: "Tensor Parallel",
+        q: "请结合 layers/linear.py、embed_head.py 和 utils/loader.py，用具体矩阵维度拆解 ColumnParallelLinear + RowParallelLinear 怎么切分权重，为什么每个 DecoderLayer 只需要 2 次 all_reduce？"
+      },
+      {
+        tag: "Preemption 重算",
+        q: "当 Decode 阶段显存不足触发 scheduler.preempt() 时，这条请求已经生成了若干 completion token。请结合 scheduler.py 和 model_runner.py 追踪它重新 Prefill 时如何不丢失已生成内容、并正确恢复 Decode？"
+      },
+      {
+        tag: "多卡 IPC 通信",
+        q: "在 tensor_parallel_size > 1 时，LLMEngine 和 ModelRunner 是如何用 multiprocessing.spawn + SharedMemory + Event 协调多个 GPU 进程的？Sequence.__getstate__ 在 Prefill 和 Decode 阶段分别传了什么？"
+      }
+    ];
+
+    // ===================== 2. THEME TOGGLE =====================
+    const htmlEl = document.documentElement;
+    const themeToggle = document.getElementById("themeToggle");
+    const themeIcon = document.getElementById("themeIcon");
+    const themeLabel = document.getElementById("themeLabel");
+
+    function applyTheme(theme) {
+      htmlEl.setAttribute("data-theme", theme);
+      const isDark = theme === "dark";
+      themeIcon.textContent = isDark ? "☀️" : "🌙";
+      themeLabel.textContent = isDark ? "切换亮色" : "切换暗色";
+      try { localStorage.setItem("nanovllm_guide_theme", theme); } catch (_) {}
+    }
+
+    (() => {
+      let saved = null;
+      try { saved = localStorage.getItem("nanovllm_guide_theme"); } catch (_) {}
+      if (saved === "light" || saved === "dark") {
+        applyTheme(saved);
+      } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+        applyTheme("light");
+      } else {
+        applyTheme("dark");
+      }
+    })();
+
+    themeToggle.addEventListener("click", () => {
+      applyTheme(htmlEl.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    });
+
+    // ===================== 3. MACRO SVG INTERACTION =====================
+    const macroSvg = document.getElementById("macroSvg");
+    const insTitle = document.getElementById("insTitle");
+    const insDesc = document.getElementById("insDesc");
+    const insJumpBtn = document.getElementById("insJumpBtn");
+    let currentTargetCard = null;
+
+    macroSvg.querySelectorAll(".svg-node").forEach(node => {
+      node.addEventListener("click", () => {
+        macroSvg.querySelectorAll(".svg-node").forEach(n => n.classList.remove("selected"));
+        node.classList.add("selected");
+        const info = MACRO_NODES[node.dataset.id];
+        if (!info) return;
+        insTitle.textContent = info.title;
+        insDesc.textContent = info.desc;
+        currentTargetCard = info.targetCard;
+        insJumpBtn.style.display = "inline-block";
+      });
+    });
+
+    insJumpBtn.addEventListener("click", () => {
+      if (!currentTargetCard) return;
+      // Reset filter to all so card is visible
+      setLayerFilter("all");
+      const card = document.querySelector(`.mod-card[data-card-id="${currentTargetCard}"]`);
+      if (card) {
+        card.classList.add("open");
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        card.classList.remove("flash");
+        void card.offsetWidth;
+        card.classList.add("flash");
+      }
+    });
+
+    document.querySelectorAll("[data-flow]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-flow]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const mode = btn.dataset.flow;
+        macroSvg.querySelectorAll(".svg-node, .svg-edge").forEach(el => {
+          const track = el.dataset.track || "all";
+          el.classList.remove("svg-dimmed", "highlight");
+          if (mode === "all") return;
+          if (track === mode) {
+            if (el.classList.contains("svg-edge")) el.classList.add("highlight");
+          } else if (track !== "all") {
+            el.classList.add("svg-dimmed");
+          }
+        });
+      });
+    });
+
+    // ===================== 4. MODULE TREE RENDERING =====================
+    const treeContainer = document.getElementById("moduleTreeContainer");
+    let activeLayer = "all";
+    let searchQuery = "";
+
+    function renderModuleTree() {
+      treeContainer.innerHTML = "";
+      MODULE_GROUPS.forEach(group => {
+        if (activeLayer !== "all" && group.layer !== activeLayer) return;
+
+        const filteredCards = group.cards.filter(c => {
+          if (!searchQuery) return true;
+          const hay = (c.name + " " + c.file + " " + c.oneliner + " " + c.classes.join(" ") + " " + c.methods.join(" ") + " " + c.dataflow.join(" ")).toLowerCase();
+          return hay.includes(searchQuery);
+        });
+        if (!filteredCards.length) return;
+
+        const groupEl = document.createElement("div");
+        groupEl.className = "layer-group";
+        groupEl.innerHTML = `
+          <div class="layer-header">
+            <span class="layer-badge ${group.badgeClass}">${group.badge}</span>
+            <span class="layer-title">${group.title}</span>
+            <span class="layer-note">— ${group.note}</span>
+          </div>
+          <div class="cards-grid"></div>
+        `;
+        const grid = groupEl.querySelector(".cards-grid");
+
+        filteredCards.forEach(card => {
+          const cardEl = document.createElement("div");
+          cardEl.className = "mod-card";
+          cardEl.dataset.cardId = card.id;
+          cardEl.innerHTML = `
+            <div class="mod-summary">
+              <div>
+                <div class="mod-title-row">
+                  <span class="mod-name">${card.name}</span>
+                  <span class="file-pill">${card.file}</span>
+                </div>
+                <div class="mod-oneliner">${card.oneliner}</div>
+              </div>
+              <span class="chevron">▶</span>
+            </div>
+            <div class="mod-detail">
+              <div class="detail-grid">
+                <div class="detail-box">
+                  <h4>核心类 / 结构体</h4>
+                  <ul>${card.classes.map(i => `<li>${i}</li>`).join("")}</ul>
+                </div>
+                <div class="detail-box">
+                  <h4>关键方法签名</h4>
+                  <ul>${card.methods.map(i => `<li>${i}</li>`).join("")}</ul>
+                </div>
+                <div class="detail-box">
+                  <h4>输入输出 &amp; 关键数据结构</h4>
+                  <ul>${card.dataflow.map(i => `<li>${i}</li>`).join("")}</ul>
+                </div>
+              </div>
+              <div class="mod-footer">
+                <span>📍 源码定位：<code>${card.loc}</code></span>
+                <button class="copy-btn" type="button" data-copy="${card.loc}">复制源码定位</button>
+              </div>
+            </div>
+          `;
+
+          cardEl.querySelector(".mod-summary").addEventListener("click", () => {
+            cardEl.classList.toggle("open");
+          });
+          cardEl.querySelector(".copy-btn").addEventListener("click", (e) => {
+            e.stopPropagation();
+            copyText(card.loc, e.currentTarget, "已复制定位 ✓", "复制源码定位");
+          });
+
+          grid.appendChild(cardEl);
+        });
+
+        treeContainer.appendChild(groupEl);
+      });
+
+      if (!treeContainer.children.length) {
+        treeContainer.innerHTML = `<div class="panel" style="text-align:center;color:var(--text-muted);">没有匹配 “${searchQuery}” 的模块，换个关键词试试。</div>`;
+      }
+    }
+
+    function setLayerFilter(layer) {
+      activeLayer = layer;
+      document.querySelectorAll("#layerFilters .btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.layer === layer);
+      });
+      renderModuleTree();
+    }
+
+    document.querySelectorAll("#layerFilters .btn").forEach(btn => {
+      btn.addEventListener("click", () => setLayerFilter(btn.dataset.layer));
+    });
+
+    document.getElementById("moduleSearch").addEventListener("input", e => {
+      searchQuery = e.target.value.trim().toLowerCase();
+      renderModuleTree();
+    });
+
+    let allExpanded = false;
+    const toggleAllBtn = document.getElementById("toggleAllCards");
+    toggleAllBtn.addEventListener("click", () => {
+      allExpanded = !allExpanded;
+      document.querySelectorAll(".mod-card").forEach(c => c.classList.toggle("open", allExpanded));
+      toggleAllBtn.textContent = allExpanded ? "全部折叠" : "全部展开";
+    });
+
+    renderModuleTree();
+
+    // ===================== 5. MECHANISM TABS & STEPPERS =====================
+    document.querySelectorAll("[data-tab]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-tab]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    function createStepper({ svgId, steps, dotsId, cardId, prevId, nextId }) {
+      let idx = 0;
+      const svg = document.getElementById(svgId);
+      const dotsWrap = document.getElementById(dotsId);
+      const card = document.getElementById(cardId);
+
+      function render() {
+        const s = steps[idx];
+        dotsWrap.innerHTML = steps.map((st, i) =>
+          `<button class="step-dot ${i === idx ? "active" : ""}" data-idx="${i}" type="button">${st.label}</button>`
+        ).join("");
+        dotsWrap.querySelectorAll(".step-dot").forEach(d => {
+          d.addEventListener("click", () => { idx = Number(d.dataset.idx); render(); });
+        });
+
+        card.innerHTML = `
+          <h3>${s.title} <span class="code-loc">${s.loc}</span></h3>
+          <p>${s.desc}</p>
+        `;
+
+        svg.querySelectorAll(".svg-node").forEach(n => {
+          const on = s.nodes.includes(n.id);
+          n.classList.toggle("selected", on);
+          n.classList.toggle("svg-dimmed", !on);
+        });
+        svg.querySelectorAll(".svg-edge").forEach(e => {
+          const on = s.edges.includes(e.id);
+          e.classList.toggle("highlight", on);
+          e.classList.toggle("svg-dimmed", !on);
+        });
+      }
+
+      document.getElementById(prevId).addEventListener("click", () => {
+        idx = (idx - 1 + steps.length) % steps.length;
+        render();
+      });
+      document.getElementById(nextId).addEventListener("click", () => {
+        idx = (idx + 1) % steps.length;
+        render();
+      });
+
+      render();
+    }
+
+    createStepper({
+      svgId: "schedSvg",
+      steps: SCHED_STEPS,
+      dotsId: "schedDots",
+      cardId: "schedStepCard",
+      prevId: "schedPrev",
+      nextId: "schedNext"
+    });
+
+    createStepper({
+      svgId: "blockSvg",
+      steps: BLOCK_STEPS,
+      dotsId: "blockDots",
+      cardId: "blockStepCard",
+      prevId: "blockPrev",
+      nextId: "blockNext"
+    });
+
+    // ===================== 6. ROADMAP & QUESTIONS =====================
+    const roadmapList = document.getElementById("roadmapList");
+    const progressText = document.getElementById("progressText");
+    const progressFill = document.getElementById("progressFill");
+
+    function loadProgress() {
+      try { return JSON.parse(localStorage.getItem("nanovllm_roadmap_done") || "{}"); }
+      catch (_) { return {}; }
+    }
+    function saveProgress(obj) {
+      try { localStorage.setItem("nanovllm_roadmap_done", JSON.stringify(obj)); } catch (_) {}
+    }
+
+    function renderRoadmap() {
+      const doneMap = loadProgress();
+      let doneCount = 0;
+      roadmapList.innerHTML = "";
+
+      ROADMAP.forEach(item => {
+        const checked = !!doneMap[item.id];
+        if (checked) doneCount++;
+        const el = document.createElement("label");
+        el.className = "road-step" + (checked ? " done" : "");
+        el.innerHTML = `
+          <input class="road-check" type="checkbox" ${checked ? "checked" : ""} />
+          <span class="road-num">${item.step}</span>
+          <div class="road-body">
+            <h4>${item.title}</h4>
+            <p><span class="inline-code">${item.files}</span></p>
+            <p style="margin-top:4px;">${item.goal}</p>
+          </div>
+        `;
+        el.querySelector("input").addEventListener("change", (e) => {
+          const cur = loadProgress();
+          cur[item.id] = e.target.checked;
+          saveProgress(cur);
+          renderRoadmap();
+        });
+        roadmapList.appendChild(el);
+      });
+
+      progressText.textContent = `已完成 ${doneCount} / ${ROADMAP.length} 步`;
+      progressFill.style.width = `${(doneCount / ROADMAP.length) * 100}%`;
+    }
+    renderRoadmap();
+
+    const questionsGrid = document.getElementById("questionsGrid");
+    QUESTIONS.forEach(item => {
+      const card = document.createElement("div");
+      card.className = "q-card";
+      card.innerHTML = `
+        <span class="q-tag">${item.tag}</span>
+        <div class="q-text">${item.q}</div>
+        <button class="copy-btn" type="button">复制追问到剪贴板</button>
+      `;
+      card.querySelector(".copy-btn").addEventListener("click", e => {
+        copyText(item.q, e.currentTarget, "已复制，直接粘贴提问 ✓", "复制追问到剪贴板");
+      });
+      questionsGrid.appendChild(card);
+    });
+
+    function copyText(text, btn, okLabel, origLabel) {
+      const done = () => {
+        btn.textContent = okLabel;
+        btn.classList.add("copied");
+        setTimeout(() => {
+          btn.textContent = origLabel;
+          btn.classList.remove("copied");
+        }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+      } else {
+        fallbackCopy(text, done);
+      }
+    }
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (_) {}
+      document.body.removeChild(ta);
+      cb();
+    }
+  </script>
+</body>
+</html>

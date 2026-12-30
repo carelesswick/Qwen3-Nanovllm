@@ -29,14 +29,17 @@ def store_kvcache_kernel(
     tl.store(k_cache_ptr + cache_offsets, key)
     tl.store(v_cache_ptr + cache_offsets, value)
 
-
+# Python 侧读取张量形状、检查布局，然后启动 kernel。
+# key 是本轮新 token 刚做完 QKV 投影 + k_norm + RoPE 得到的 K 向量（形状 [N, num_head, head_dim]），还没算 Attention。
 def store_kvcache(key: torch.Tensor, value: torch.Tensor, k_cache: torch.Tensor, v_cache: torch.Tensor, slot_mapping: torch.Tensor):
-    N, num_heads, head_dim = key.shape
-    D = num_heads * head_dim
-    assert key.stride(-1) == 1 and value.stride(-1) == 1
-    assert key.stride(1) == head_dim and value.stride(1) == head_dim
-    assert k_cache.stride(1) == D and v_cache.stride(1) == D
-    assert slot_mapping.numel() == N
+    N, num_heads, head_dim = key.shape # N 是本轮输入的 token 总数
+    D = num_heads * head_dim           # 单个 token 的 KV 元素总数 
+    assert key.stride(-1) == 1 and value.stride(-1) == 1                 # 1. 每个 head 内部连续
+    assert key.stride(1) == head_dim and value.stride(1) == head_dim     # 2. head 与 head 之间紧挨着
+    assert k_cache.stride(1) == D and v_cache.stride(1) == D             # 3. cache 里相邻两个槽位正好差 D
+    assert slot_mapping.numel() == N                                     # 4. 每个 token 都有一个目标槽位号 
+
+    # 启动 N 个 Block（Program），1 个 Block 负责搬运 1 个 token
     store_kvcache_kernel[(N,)](key, key.stride(0), value, value.stride(0), k_cache, v_cache, slot_mapping, D)
 
 

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1124" viewBox="0 0 1600 1124" role="img" aria-labelledby="title desc">
+<title id="title">Nano-vLLM 系统架构</title>
+<desc id="desc">展示用户入口、引擎控制、请求调度、模型执行和分块 KV Cache 的数据流。</desc>
+<rect x="0" y="0" width="1600" height="1124" rx="0" fill="#f5f7fb"/>
+<rect x="0" y="0" width="1600" height="7" rx="0" fill="#132444"/>
+<text x="64" y="50" fill="#315dc5" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="700" text-anchor="start">NANO-vLLM   /   源码导读</text>
+<text x="64" y="105" fill="#132444" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="45" font-weight="700" text-anchor="start">系统架构</text>
+<text x="65" y="139" fill="#516483" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="19" font-weight="400" text-anchor="start">沿着 Prompt、批次、采样 token 和 KV Cache，定位推理链路中的核心模块。</text>
+<rect x="64" y="174" width="302" height="138" rx="14" fill="#ffffff" stroke="#bac8dc" stroke-width="1.35"/>
+<text x="84" y="207" fill="#132444" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="700" text-anchor="start">输入</text>
+<text x="84" y="240" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="19" font-weight="400" text-anchor="start">Prompt 文本 / token IDs</text>
+<text x="84" y="267" fill="#304363" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="17" font-weight="400" text-anchor="start">SamplingParams</text>
+<text x="84" y="293" fill="#516483" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="14" font-weight="400" text-anchor="start">example.py / bench.py</text>
+<rect x="451" y="174" width="698" height="138" rx="14" fill="#eaf0ff" stroke="#96aee8" stroke-width="1.35"/>
+<text x="473" y="208" fill="#315dc5" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="26" font-weight="700" text-anchor="start">LLMEngine</text>
+<text x="473" y="242" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" text-anchor="start">LLM 继承并公开 generate()，Engine 持有 tokenizer 和 Scheduler</text>
+<text x="473" y="269" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="400" text-anchor="start">add_request() 入队  →  step() 循环  →  按序收集与解码</text>
+<text x="473" y="294" fill="#516483" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="14" font-weight="400" text-anchor="start">nanovllm/llm.py  ·  engine/llm_engine.py</text>
+<rect x="1234" y="174" width="302" height="138" rx="14" fill="#ffffff" stroke="#bac8dc" stroke-width="1.35"/>
+<text x="1254" y="207" fill="#132444" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="700" text-anchor="start">输出</text>
+<text x="1254" y="240" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="19" font-weight="400" text-anchor="start">每条请求的生成结果</text>
+<text x="1254" y="269" fill="#304363" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="17" font-weight="400" text-anchor="start">text + token_ids</text>
+<text x="1254" y="293" fill="#516483" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" font-weight="400" text-anchor="start">按输入顺序返回</text>
+<path d="M 366 241 H 451" fill="none" stroke="#315dc5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="451,241 439,246 442,241 439,236" fill="#315dc5"/>
+<path d="M 1149 241 H 1234" fill="none" stroke="#315dc5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1234,241 1222,246 1225,241 1222,236" fill="#315dc5"/>
+<rect x="64" y="398" width="548" height="345" rx="19" fill="#ffffff" stroke="#bac8dc" stroke-width="1.35"/>
+<rect x="661" y="398" width="875" height="345" rx="19" fill="#ffffff" stroke="#bac8dc" stroke-width="1.35"/>
+<text x="88" y="435" fill="#132444" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="700" text-anchor="start">请求调度</text>
+<text x="88" y="462" fill="#516483" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="17" font-weight="400" text-anchor="start">Scheduler 维护 waiting / running 队列</text>
+<text x="685" y="435" fill="#132444" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="700" text-anchor="start">模型执行</text>
+<text x="685" y="462" fill="#516483" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="17" font-weight="400" text-anchor="start">本轮输入准备、GPU 前向和采样</text>
+<path d="M 564 312 V 340 H 335 V 398" fill="none" stroke="#315dc5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="335,398 330,386 335,389 340,386" fill="#315dc5"/>
+<polygon points="564,312 569,324 564,321 559,324" fill="#315dc5"/>
+<rect x="357" y="347" width="143" height="33" rx="8" fill="#f5f7fb"/>
+<text x="368" y="370" fill="#315dc5" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="start">选批 · 回写状态</text>
+<path d="M 1020 312 V 340 H 781 V 398" fill="none" stroke="#315dc5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="781,398 776,386 781,389 786,386" fill="#315dc5"/>
+<polygon points="1020,312 1025,324 1020,321 1015,324" fill="#315dc5"/>
+<rect x="805" y="347" width="176" height="33" rx="8" fill="#f5f7fb"/>
+<text x="816" y="370" fill="#315dc5" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="start">批次 · 采样结果</text>
+<rect x="88" y="482" width="500" height="100" rx="14" fill="#f7f9fd" stroke="#bac8dc" stroke-width="1.35"/>
+<text x="106" y="512" fill="#132444" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="22" font-weight="700" text-anchor="start">Sequence</text>
+<text x="106" y="538" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">请求的 token、状态、已缓存长度和本轮处理长度</text>
+<text x="106" y="561" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">engine/sequence.py</text>
+<rect x="88" y="610" width="500" height="102" rx="14" fill="#fff3de" stroke="#deb471" stroke-width="1.35"/>
+<text x="106" y="640" fill="#82500d" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="22" font-weight="700" text-anchor="start">BlockManager</text>
+<text x="106" y="666" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">管理块编号、引用计数、空闲块和前缀复用</text>
+<text x="106" y="689" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">engine/block_manager.py</text>
+<rect x="685" y="482" width="249" height="122" rx="14" fill="#eaf0ff" stroke="#a3b8ec" stroke-width="1.35"/>
+<text x="703" y="512" fill="#315dc5" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="22" font-weight="700" text-anchor="start">ModelRunner</text>
+<text x="703" y="538" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">准备 token IDs、位置</text>
+<text x="703" y="561" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">和本轮 Context</text>
+<text x="703" y="584" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">engine/model_runner.py</text>
+<rect x="959" y="482" width="307" height="122" rx="14" fill="#e4f5ef" stroke="#99cdbd" stroke-width="1.35"/>
+<text x="977" y="512" fill="#0d7269" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="22" font-weight="700" text-anchor="start">Qwen3ForCausalLM</text>
+<text x="977" y="538" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">Embedding → Decoder 层</text>
+<text x="977" y="561" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">→ 最终归一化 → LM Head</text>
+<text x="977" y="584" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">models/qwen3.py</text>
+<rect x="1291" y="482" width="221" height="122" rx="14" fill="#f7f9fd" stroke="#bac8dc" stroke-width="1.35"/>
+<text x="1309" y="512" fill="#132444" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="22" font-weight="700" text-anchor="start">Sampler</text>
+<text x="1309" y="538" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">rank 0 采样</text>
+<text x="1309" y="561" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">每条请求一个候选 token</text>
+<text x="1309" y="584" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">layers/sampler.py</text>
+<path d="M 934 542 H 959" fill="none" stroke="#0d7269" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="959,542 947,547 950,542 947,537" fill="#0d7269"/>
+<path d="M 1266 542 H 1291" fill="none" stroke="#0d7269" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1291,542 1279,547 1282,542 1279,537" fill="#0d7269"/>
+<rect x="959" y="634" width="307" height="80" rx="14" fill="#e4f5ef" stroke="#99cdbd" stroke-width="1.35"/>
+<text x="977" y="664" fill="#0d7269" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="22" font-weight="700" text-anchor="start">Attention</text>
+<text x="977" y="690" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">Triton 写 K/V，FlashAttention 计算</text>
+<path d="M 1112 604 V 634" fill="none" stroke="#0d7269" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1112,634 1107,622 1112,625 1117,622" fill="#0d7269"/>
+<text x="692" y="655" fill="#6b429f" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="17" font-weight="700" text-anchor="start">Prefill 处理待算片段</text>
+<text x="692" y="683" fill="#0d7269" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="17" font-weight="700" text-anchor="start">Decode 每条输入一个 token</text>
+<text x="1298" y="663" fill="#516483" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="14" font-weight="400" text-anchor="start">layers/attention.py</text>
+<rect x="64" y="798" width="1472" height="180" rx="19" fill="#fdfaf2" stroke="#dec696" stroke-width="1.35"/>
+<text x="88" y="836" fill="#132444" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="700" text-anchor="start">KV Cache 的地址与数据</text>
+<path d="M 465 712 V 858" fill="none" stroke="#82500d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="465,858 460,846 465,849 470,846" fill="#82500d"/>
+<text x="480" y="775" fill="#82500d" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" font-weight="600" text-anchor="start">分配块编号</text>
+<path d="M 1196 714 V 858" fill="none" stroke="#0d7269" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1196,858 1191,846 1196,849 1201,846" fill="#0d7269"/>
+<polygon points="1196,714 1201,726 1196,723 1191,726" fill="#0d7269"/>
+<text x="1210" y="775" fill="#0d7269" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="15" font-weight="600" text-anchor="start">写入 / 读取 K/V</text>
+<rect x="88" y="858" width="405" height="96" rx="14" fill="#ffffff" stroke="#deb471" stroke-width="1.35"/>
+<text x="106" y="888" fill="#82500d" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="22" font-weight="700" text-anchor="start">Sequence.block_table</text>
+<text x="106" y="914" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">每条请求的逻辑块 → 物理块编号</text>
+<rect x="550" y="858" width="409" height="96" rx="14" fill="#ffffff" stroke="#deb471" stroke-width="1.35"/>
+<text x="568" y="888" fill="#82500d" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="22" font-weight="700" text-anchor="start">slot_mapping</text>
+<text x="568" y="914" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">Runner 为每个新输入 token 计算写入位置</text>
+<rect x="1016" y="858" width="496" height="96" rx="14" fill="#ffffff" stroke="#99cdbd" stroke-width="1.35"/>
+<text x="1034" y="888" fill="#0d7269" font-family="DejaVu Sans Mono, Noto Sans Mono CJK SC, monospace" font-size="22" font-weight="700" text-anchor="start">GPU KV Cache</text>
+<text x="1034" y="914" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">Runner 分配，按层提供给 Attention</text>
+<text x="1034" y="937" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="16" font-weight="400" text-anchor="start">[K/V, 层, 物理块, 块内位置, KV heads, head_dim]</text>
+<path d="M 493 906 H 550" fill="none" stroke="#82500d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="550,906 538,911 541,906 538,901" fill="#82500d"/>
+<path d="M 959 906 H 1016" fill="none" stroke="#82500d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1016,906 1004,911 1007,906 1004,901" fill="#82500d"/>
+<rect x="64" y="1004" width="1472" height="85" rx="12" fill="#eaf0f8"/>
+<text x="86" y="1038" fill="#132444" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="17" font-weight="700" text-anchor="start">初始化</text>
+<text x="169" y="1038" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="17" font-weight="400" text-anchor="start">Config 读取模型配置   →   Runner 加载权重、预热、分配 KV Cache   →   Scheduler 取得块总数</text>
+<text x="86" y="1065" fill="#132444" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="17" font-weight="700" text-anchor="start">多卡</text>
+<text x="169" y="1065" fill="#304363" font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" font-size="17" font-weight="400" text-anchor="start">张量并行时，rank 0 通过共享内存和事件下发执行命令，各 rank 参与模型计算。</text>
+</svg>

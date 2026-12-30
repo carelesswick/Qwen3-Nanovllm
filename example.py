@@ -4,11 +4,18 @@ from transformers import AutoTokenizer
 
 
 def main():
-    path = os.path.expanduser("~/huggingface/Qwen3-0.6B/")
+    # os.path.expanduser() 可以将 ~ 和 ~user 这样的路径前缀，展开为完整的用户主目录路径
+    # path = os.path.expanduser("~/huggingface/Qwen3-0.6B/")
+    path = "/data1/liyifan/模型/Qwen3-VL-4B-Instruct"
     tokenizer = AutoTokenizer.from_pretrained(path)
+
+    # 1) 构造引擎：传入本地模型路径与若干全局开关
     llm = LLM(path, enforce_eager=True, tensor_parallel_size=1)
 
+    # 2) 定义采样策略
     sampling_params = SamplingParams(temperature=0.6, max_tokens=256)
+
+    # 3) 批量生成
     prompts = [
         "introduce yourself",
         "list all prime numbers within 100",
