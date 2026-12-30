@@ -29,7 +29,7 @@ class RotaryEmbedding(nn.Module):
 
     def forward(self, position_ids):
         # Step 2: 乘以位置 ID → 每个位置的旋转角度
-        freqs = torch.outer(position_ids[0].float(),inv_freq)  # (seq_len, head_dim/2)
+        freqs = torch.outer(position_ids[0].float(),self.inv_freq)  # (seq_len, head_dim/2)
 
         # Step 3: 计算 cos/sin
         emb = torch.cat((freqs, freqs), dim=-1)  # (seq_len, head_dim)
@@ -38,8 +38,8 @@ class RotaryEmbedding(nn.Module):
 
 def apply_rotary_pos_emb(q, k, cos, sin):
     """Step 4 & 5: 旋转矩阵乘法，应用到 Q 和 K"""
-    cos = cos.unsqueeze(1)  # (1, 1, seq_len, head_dim)
-    sin = sin.unsqueeze(1)
+    cos = cos.unsqueeze(1).to(q.dtype)  # (1, 1, seq_len, head_dim)
+    sin = sin.unsqueeze(1).to(k.dtype)
 
     def rotate_half(x):
         x1, x2 = x.chunk(2, dim=-1)
@@ -90,7 +90,7 @@ class Qwen3Attention(nn.Module):
         self.q_norm = RMSNorm(self.head_dim,config.rms_norm_eps)
         self.k_norm = RMSNorm(self.head_dim,config.rms_norm_eps)
 
-        self.out_proj = nn.Linear(self.num_heads*self.head_dim,config.hidden_size,bias=False)
+        self.o_proj = nn.Linear(self.num_heads*self.head_dim,config.hidden_size,bias=False)
 
     def forward(self,x:torch.Tensor,    #[B,S,H]
                 causal_mask,            #[1,1,S,S]
@@ -114,7 +114,7 @@ class Qwen3Attention(nn.Module):
         attn_probs = F.softmax(attn_scores,dim = -1,dtype=torch.float32).to(Q.dtype) # [B,num_heads,S,S]
         attn_output = attn_probs @ V                                    # [B,num_heads,S,head_dim]               
         attn_output = attn_output.transpose(1,2).contiguous().view(B,S,-1) #[B,S,numheads*head_dim]
-        return self.out_proj(attn_output) #[B,S,H]
+        return self.o_proj(attn_output) #[B,S,H]
 
 
 
@@ -133,30 +133,29 @@ class Qwen3DecoderLayer(nn.Module):
         return residual
 
 
-
-
 class RMSNorm(nn.Module):
     def __init__(self,hidden_size:int,eps:float=1e-6):
         super().__init__()
         self.weight = nn.Parameter(torch.ones(hidden_size))
         self.eps = eps
     def forward(self,x:torch.Tensor) -> torch.Tensor:
-        rms = torch.sqrt(x.pow(2).mean(dim=-1,keepdim=True)+self.eps)
-        return self.weight * (x / rms)
+        x_float = x.float()
+        rms = torch.sqrt(x_float.pow(2).mean(dim=-1,keepdim=True)+self.eps)
+        return self.weight * (x_float / rms).to(x.dtype)
     
 # 纯 Transformer 骨干网络（Backbone）只吐出每个 token 的通用高维语义特征向量 [B, S, H]，后续在Qwen3ForCausalLM可以更换不同的输出头
 class Qwen3Model(nn.Module):
     def __init__(self,config):
         super().__init__()
-        self.embedding = nn.Embedding(config.vocab_size,config.hidden_size)
-        self.rmsnorm = RMSNorm(config.hidden_size,config.rms_norm_eps)
+        self.embed_tokens = nn.Embedding(config.vocab_size,config.hidden_size)
+        self.norm = RMSNorm(config.hidden_size,config.rms_norm_eps)
         self.layers = nn.ModuleList([Qwen3DecoderLayer(config,i) for i in range(config.num_hidden_layers)])
         self.rotray_emb = RotaryEmbedding(config.head_dim,config.rope_theta)
 
 
     def forward(self,input_ids:torch.Tensor) -> torch.Tensor:
         B,S = input_ids.shape
-        hidden_states = self.embedding(input_ids) # [B,S,H]
+        hidden_states = self.embed_tokens(input_ids) # [B,S,H]
 
         # 旋转位置编码
         # 计算位置id [0,1,2....S-1] )  (S) -> (1,S) -> (B,S)
@@ -173,7 +172,7 @@ class Qwen3Model(nn.Module):
         for layer in self.layers:
             hidden_states = layer(hidden_states,causal_mask,position_embedding)
 
-        return self.rmsnorm(hidden_states) #finalRMSnorm
+        return self.norm(hidden_states) #finalRMSnorm
     
 # Qwen3因果语言模型
 class Qwen3ForCausalLM(nn.Module):
@@ -184,12 +183,13 @@ class Qwen3ForCausalLM(nn.Module):
 
         # lm_head层 进行选词操作[B, S, H] -> [B, S, V]
         self.lm_head = nn.Linear(config.hidden_size,config.vocab_size,bias=False)
-        self.final_rmsnorm = RMSNorm(config.hidden_size,config.rms_norm_eps)
+        
 
     def forward(self,input_ids:torch.Tensor) -> torch.Tensor:
-        return self.lm_head(self.final_rmsnorm(Qwen3Model(input_ids)))
+        return self.lm_head(self.model(input_ids))
 
 # TODO:这个input_ids为什么不是list类型 我写成list[torch.Tensor]不行吗
+@torch.no_grad()
 def generate(model:nn.Module,
              input_ids:torch.Tensor,
              max_new_tokens:int,
@@ -231,9 +231,9 @@ def main():
 
     # 2. 定义参数
     parser.add_argument("--model",type=str,default="/data1/liyifan/模型/Qwen3-0.6B")
-    parser.add_argument("--prompt",type=str,default="Tell me about AI")
-    parser.add_argument("--max-tokens",type=int,default=128)
-    parser.add_argument("--temperature",type=int,default=0)
+    parser.add_argument("--prompt",type=str,default="世界上最帅的人是谁？")
+    parser.add_argument("--max-tokens",type=int,default=512)
+    parser.add_argument("--temperature",type=float,default=0)
     parser.add_argument("--top-k",type=int,default=50)
 
     # 3. 解析命令行输入
